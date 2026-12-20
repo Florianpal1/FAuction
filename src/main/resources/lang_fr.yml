@@ -1,6 +1,6 @@
 # Language file of FAuction. "version" is managed by the plugin : leave it alone,
 # it is what lets your own texts be kept when new keys are added.
-version: 2
+version: 3
 fauction:
   help_description: "Affiche cette aide."
   auction_list_help_description: "Pour ouvrir l'hôtel des ventes"
@@ -11,6 +11,9 @@ fauction:
   transfert_bdd_help_description: "Transfert des données de la bdd vers spigot->paper ou paper->spigot"
   clear_cache_help_description: "Pour vider le cache"
   migrate_help_description: "Faire une migration vers une autre version."
+  bid_help_description: "Démarrer une enchère pour le stack d'items dans votre main"
+  bid_list_help_description: "Pour ouvrir la salle des enchères"
+  bid_cancel_help_description: "Annuler une de vos enchères n'ayant pas encore reçu de mise"
   import_list_help_description: "Lister les modules d'import et s'ils peuvent être lancés."
   import_run_help_description: "Importer les données d'un autre plugin d'hôtel des ventes."
   import_status_help_description: "Avancement de l'import en cours."
@@ -48,6 +51,21 @@ fauction:
   migrate: "Vous avez effectué une migration vers la version {version}."
 
   auction_purge: "Vous avez effacé toutes les données."
+
+  bid_add_success: "Vous venez de démarrer une enchère sur l'item {item} au prix de départ de {price}."
+  bid_placed_success: "Vous avez placé une enchère de {price} sur l'item {item}."
+  bid_too_low: "Quelqu'un d'autre vient de surenchérir, veuillez réessayer."
+  outbid_notification: "Vous avez été surenchéri sur l'item {item}, la nouvelle enchère est de {price}. Vous avez été remboursé."
+  bid_won: "Vous avez remporté l'enchère sur l'item {item} pour {price}."
+  bid_sold: "Votre enchère sur l'item {item} est terminée, vendue pour {price}."
+  bid_ended_no_winner: "Une de vos enchères sur l'item {item} s'est terminée sans enchérisseur, l'item vous attend dans les objets expirés."
+  bid_your_item: "Vous ne pouvez pas enchérir sur votre propre item."
+  bid_already_yours: "Vous êtes déjà le meilleur enchérisseur sur cet item."
+  max_bid: "Vous avez atteint le maximum d'enchères possible pour votre grade."
+  bid_cancelled: "Vous avez annulé votre enchère."
+  bid_cancel_success: "Vous avez retiré l'item {item} de la salle des enchères."
+  bid_cancel_has_bidder: "Cette enchère a déjà reçu une mise et ne peut plus être annulée."
+  bid_ended: "Cette enchère est terminée, elle ne prend plus de mise."
 
   import_sqlite_refused: "&cL'import exige une base SQL partagée (MySQL, MariaDB ou PostgreSQL) : en SQLite les ventes sont réécrites depuis la mémoire à l'arrêt et les données importées seraient perdues. Passez d'abord FAuction sur l'une d'elles."
   import_already_running: "&cUn import est déjà en cours : /ah admin import status, ou /ah admin import cancel."

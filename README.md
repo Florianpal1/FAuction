@@ -27,6 +27,7 @@
 - [Permissions](#permissions)
 - [Configuration](#configuration)
   - [Main Configuration](#main-configuration-configyml)
+  - [Bids](#bids)
   - [Command names and aliases](#command-names-and-aliases)
   - [Database](#database-databaseyml)
   - [Categories](#categories-categoriesyml)
@@ -58,6 +59,7 @@
 - **Search by material** — quickly find auctions for a specific item type.
 - **Auction expiration** — items automatically expire after a configurable duration and move to a collection inbox.
 - **Purchase confirmation** — a dedicated confirmation GUI prevents accidental purchases.
+- **Bids (`/ah bid`)** — put an item up for bidding: players raise the price from a dedicated GUI until the end date, the highest bidder wins. Each bid is escrowed (debited when placed, refunded when outbid) and the seller is paid once the item is delivered.
 - **Transaction history** — players can review past purchases.
 - **Player view** — see only your own active listings at a glance.
 - **Price controls** — enforce per-item minimum and maximum prices, including content-aware pricing for shulker boxes.
@@ -117,6 +119,9 @@ of `config.yml` renames them and gives them as many aliases as you want — see
 | `/ah search <material>`| Search auctions by item material (e.g. `DIAMOND_SWORD`) |
 | `/ah expire`           | View and collect your expired items                  |
 | `/ah help [query]`     | Show the command help menu, optionally for one command |
+| `/ah bid <start price>`| Put the item in your main hand up for bidding         |
+| `/ah bid list`         | Open the bids browser                                |
+| `/ah bid cancel <id>`  | Cancel your bid while nobody has bid on it yet       |
 
 ### Admin Commands
 
@@ -127,6 +132,7 @@ of `config.yml` renames them and gives them as many aliases as you want — see
 | `/ah admin purge auction`       | Purge all active auctions                |
 | `/ah admin purge expire`        | Purge all expired items                  |
 | `/ah admin purge historic`      | Purge all transaction history            |
+| `/ah admin purge bid`           | Purge all active bids (the bidders are refunded) |
 | `/ah admin transfertToPaper`    | Migrate database items to Paper serialization |
 | `/ah admin transfertToBukkit`   | Migrate database items to Bukkit serialization |
 | `/ah admin migrate <version>`   | Run data migration for a specific version (tab-completes the versions it knows) |
@@ -145,6 +151,7 @@ of `config.yml` renames them and gives them as many aliases as you want — see
 | `fauction.sell`    | Sell items on the auction    | `true`  |
 | `fauction.expire`  | View expired items           | `true`  |
 | `fauction.search`  | Search auctions by material  | `true`  |
+| `fauction.bid`     | Start bids and bid on items  | `true`  |
 | `fauction.bypass.spam` | Ignore the anti-spam protection | `op` |
 
 ### Moderator Permissions
@@ -152,6 +159,7 @@ of `config.yml` renames them and gives them as many aliases as you want — see
 | Permission            | Description                          | Default |
 |-----------------------|--------------------------------------|---------|
 | `fauction.mod.cancel` | Cancel the auction of another player | `op`    |
+| `fauction.mod.bid.cancel` | Cancel the bid of another player (the item goes back to its seller, the bidder is refunded) | `op` |
 
 ### Admin Permissions
 
@@ -163,6 +171,7 @@ of `config.yml` renames them and gives them as many aliases as you want — see
 | `fauction.admin.purge.auction`      | Purge active auctions                | `op`    |
 | `fauction.admin.purge.expire`       | Purge expired items                  | `op`    |
 | `fauction.admin.purge.hictoric`     | Purge transaction history            | `op`    |
+| `fauction.admin.purge.bid`          | Purge active bids                    | `op`    |
 | `fauction.admin.transfertBddToPaper`| Migrate DB serialization format      | `op`    |
 | `fauction.admin.migrate`            | Run version migrations               | `op`    |
 | `fauction.admin.import`             | Import the data of another plugin    | `op`    |
@@ -188,6 +197,7 @@ commands:                          # Names and aliases of the commands, see belo
   sell: ["sell"]
   expire: ["expire"]
   help: ["help"]
+  bid: ["bid"]
   admin: ["admin"]
 
 feature-flipping:
@@ -241,7 +251,36 @@ anti-spam:                         # One budget per action type: "burst" actions
   transaction:                     # Purchase confirmation, /ah sell
     burst: 4
     perSecond: 2
+
+bid:                               # Bids (/ah bid), see below
+  feature-flipping:
+    item-expiration: true          # false stops ending the bids: items and escrowed money stay locked
+  expiration:
+    time: 3600                     # Duration of a bid in seconds (default: 1 hour)
+    checkEvery: 72000              # End check interval in ticks (default: 1 hour)
+  minIncrement: 1.0                # Minimum amount a new bid adds on top of the current one
+  applyDefaultPriceLimits: false   # true: /ah bid also enforces min-price / max-price
+  limitations:                     # Max active bids per permission group, separate from "limitations"
+    default: 5
 ```
+
+### Bids
+
+`/ah bid <start price>` puts the item in your main hand up for bidding for `bid.expiration.time`
+seconds. Other players open `/ah bid list` (or the `bidGui` button of any menu) and raise the price by
+at least `bid.minIncrement`; when the bid ends, the highest bidder receives the item (in their
+inventory, or in their expired items if they are offline or their inventory is full) and the seller is
+paid. A bid nobody bid on goes back to its seller's expired items.
+
+- **The money is escrowed.** A bidder is debited when bidding and refunded as soon as someone outbids
+  them, so the winner can always pay.
+- **A bid can be cancelled only while nobody has bid on it**: `/ah bid cancel <id>` or a click in the
+  bids menu. A moderator (`fauction.mod.bid.cancel`) can cancel any bid; its current bidder is then
+  refunded.
+- **The bid limits are separate from the auction limits**: `bid.limitations`, or the LuckPerms meta
+  `maxBids` (see [LuckPerms](#luckperms)).
+- `bid.feature-flipping.item-expiration: false` is meant for maintenance only: no bid ends while it
+  is off, and the console says so at every start.
 
 ### Command names and aliases
 
@@ -358,6 +397,8 @@ Every GUI screen is fully configurable through YAML files in `plugins/FAuction/g
 | `expire.yml`             | Expired items collection            |
 | `historic.yml`           | Transaction history viewer          |
 | `playerView.yml`         | Player's own active listings        |
+| `bid.yml`                | Bids browser                        |
+| `bidConfirm.yml`         | Bid confirmation dialog             |
 | `menus/main.yml`         | Custom main menu (when `defaultGui: MENU:main`) |
 
 Each file lets you configure:
@@ -381,6 +422,13 @@ Each file lets you configure:
 | `{categoryDisplayName}`| Current category filter name   |
 | `{sortDisplayName}`    | Current sort method name       |
 | `{lore}`               | Original item lore             |
+| `{StartPrice}` / `{CurrentBid}` / `{CurrentBidder}` | Bids only: start price, current bid and its bidder (`-` if none) |
+
+The name of an item renamed by a player is inserted with its `%` signs neutralised, so it can never
+be expanded as a PlaceholderAPI placeholder.
+
+Any menu can open the bids browser with a block of `utility: bidGui` (shown only to players with
+`fauction.bid`).
 
 ### Languages
 
@@ -432,7 +480,7 @@ When [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/) i
 
 ### LuckPerms
 
-Enable `limitations-use-meta-luckperms: true` in `config.yml` to control per-player auction limits through LuckPerms meta values instead of the static config-based approach.
+Enable `limitations-use-meta-luckperms: true` in `config.yml` to control per-player limits through LuckPerms meta values instead of the static config-based approach: `maxAuctions` for the auctions, `maxBids` for the bids (for example `/lp group vip meta set maxBids 10`).
 
 ---
 
@@ -459,6 +507,11 @@ Listen to these events using the standard Bukkit event system:
 | `ExpireRemoveEvent`        | A player collects an expired item          | Expired item details          |
 | `CacheReloadEvent`         | The auction cache is refreshed             | Updated auction list          |
 | `CacheHistoricReloadEvent` | The history cache is refreshed             | Updated history list          |
+| `BidAddEvent`              | A player puts an item up for bidding       | Player, ItemStack, start price |
+| `BidPlaceEvent`            | A player places a bid                      | Player, bid, amount           |
+| `BidCancelEvent`           | A bid is cancelled by its seller or a moderator | Player, bid, reason      |
+| `BidWonEvent`              | A bid ends with a winner                   | Winner, bid                   |
+| `CacheBidReloadEvent`      | The bids cache is refreshed                | Bids by seller                |
 | `ImportStartEvent`         | An import is about to start (cancellable)  | Module id, types, dry run     |
 | `ImportFinishEvent`        | An import finished (usually async)         | `ImportReport`                |
 

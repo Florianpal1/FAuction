@@ -100,8 +100,23 @@ public class FormatUtil {
         return format;
     }
 
+    /**
+     * Puts the name of the item in a menu template. The templates are then run through
+     * PlaceholderAPI : see {@link #withoutPlaceholders(String)}.
+     */
     public static String titleItemFormat(ItemStack item, String replacement, String title) {
-        return title.replace(replacement, titleItemFormat(item));
+        return title.replace(replacement, withoutPlaceholders(titleItemFormat(item)));
+    }
+
+    /**
+     * A text written by a player (the name of an item, renamed in an anvil) made unable to carry a
+     * PlaceholderAPI placeholder : the menus expand the placeholders of the whole line once the name
+     * is in, so an item renamed %vault_eco_balance% would show the balance of whoever looks at it.
+     * PlaceholderAPI has no escape ; the percent sign is swapped for its full-width form, which reads
+     * the same.
+     */
+    public static String withoutPlaceholders(String playerText) {
+        return playerText.replace('%', '％');
     }
 
     public static String titleItemFormat(ItemStack item) {

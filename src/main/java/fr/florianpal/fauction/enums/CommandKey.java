@@ -30,6 +30,8 @@ public enum CommandKey {
 
     EXPIRE("expire", List.of("expire")),
 
+    BID("bid", List.of("bid")),
+
     HELP("help", List.of("help")),
 
     ADMIN("admin", List.of("admin"));

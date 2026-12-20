@@ -1,6 +1,6 @@
 # Language file of FAuction. "version" is managed by the plugin : leave it alone,
 # it is what lets your own texts be kept when new keys are added.
-version: 2
+version: 3
 fauction:
   help_description: "Displays this help."
   auction_list_help_description: "To open the auction house"
@@ -12,6 +12,9 @@ fauction:
   clear_cache_help_description: "To clear the cache"
   auction_search_help_description: "Search for an item"
   migrate_help_description: "Migrate to another version."
+  bid_help_description: "Start a bid for the stack of items in your hand"
+  bid_list_help_description: "To open the bid house"
+  bid_cancel_help_description: "Cancel one of your bids that has no bidder yet"
   import_list_help_description: "List the import modules and whether they can run."
   import_run_help_description: "Import the data of another auction house plugin."
   import_status_help_description: "Progress of the running import."
@@ -47,6 +50,21 @@ fauction:
 
   transfert_bdd: "Transfert of the database finished."
   auction_purge: "You have erased all data."
+
+  bid_add_success: "You just started a bid on {item} at {price}."
+  bid_placed_success: "You placed a bid of {price} on {item}."
+  bid_too_low: "Someone else has already raised this bid, please try again."
+  outbid_notification: "You have been outbid on {item}, the new bid is {price}. You were refunded."
+  bid_won: "You won the bid on {item} for {price}."
+  bid_sold: "Your bid on {item} ended, sold for {price}."
+  bid_ended_no_winner: "One of your bids on {item} has ended with no bidder, the item is waiting in the expired items."
+  bid_your_item: "You cannot bid on your own item."
+  bid_already_yours: "You are already the highest bidder on this item."
+  max_bid: "You have reached the maximum bids possible for your grade."
+  bid_cancelled: "You cancelled your bid."
+  bid_cancel_success: "You removed {item} from the bid house."
+  bid_cancel_has_bidder: "This bid already has a bidder and cannot be cancelled anymore."
+  bid_ended: "This bid has ended, it takes no more bids."
 
   import_sqlite_refused: "&cThe import needs a shared SQL database (MySQL, MariaDB or PostgreSQL) : in SQLite the sales are rewritten from memory on shutdown and the imported data would be lost. Move FAuction to one of them first."
   import_already_running: "&cAn import is already running : /ah admin import status, or /ah admin import cancel."

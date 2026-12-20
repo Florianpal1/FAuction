@@ -40,4 +40,11 @@ public class AuctionCancelEvent extends Event {
     public CancelReason getCancelReason() {
         return cancelReason;
     }
+
+    /**
+     * Required by Bukkit to register a listener on this event.
+     */
+    public static HandlerList getHandlerList() {
+        return HANDLER_LIST;
+    }
 }

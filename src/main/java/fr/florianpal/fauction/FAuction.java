@@ -11,9 +11,12 @@ import fr.florianpal.fauction.languages.Lang;
 import fr.florianpal.fauction.managers.implementations.LuckPermsImplementation;
 import fr.florianpal.fauction.placeholders.FPlaceholderExpansion;
 import fr.florianpal.fauction.queries.AuctionQueries;
+import fr.florianpal.fauction.queries.BidHistoricQueries;
+import fr.florianpal.fauction.queries.BidQueries;
 import fr.florianpal.fauction.queries.CurrencyPendingQueries;
 import fr.florianpal.fauction.queries.ExpireQueries;
 import fr.florianpal.fauction.queries.HistoricQueries;
+import fr.florianpal.fauction.schedules.BidSchedule;
 import fr.florianpal.fauction.queries.ImportLogQueries;
 import fr.florianpal.fauction.api.importer.ImporterRegistry;
 import fr.florianpal.fauction.importers.auctionhouse.AuctionHouseImporter;
@@ -61,6 +64,12 @@ public class FAuction extends JavaPlugin {
     private HistoricQueries historicQueries;
 
     @Getter
+    private BidQueries bidQueries;
+
+    @Getter
+    private BidHistoricQueries bidHistoricQueries;
+
+    @Getter
     private CurrencyPendingQueries currencyPendingQueries;
 
     @Getter
@@ -96,6 +105,12 @@ public class FAuction extends JavaPlugin {
     private HistoricCommandManager historicCommandManager;
 
     @Getter
+    private BidCommandManager bidCommandManager;
+
+    @Getter
+    private BidHistoricCommandManager bidHistoricCommandManager;
+
+    @Getter
     private SpamManager spamManager;
 
     @Getter
@@ -120,6 +135,8 @@ public class FAuction extends JavaPlugin {
     private WrappedTask cacheTask;
 
     private WrappedTask currencyTask;
+
+    private WrappedTask bidTask;
 
     /**
      * A chain whose sync step runs on the global region ; use {@link #newChain(Entity)} instead
@@ -184,12 +201,16 @@ public class FAuction extends JavaPlugin {
         auctionQueries = new AuctionQueries(this);
         expireQueries = new ExpireQueries(this);
         historicQueries = new HistoricQueries(this);
+        bidQueries = new BidQueries(this);
+        bidHistoricQueries = new BidHistoricQueries(this);
         currencyPendingQueries = new CurrencyPendingQueries(this);
         importLogQueries = new ImportLogQueries(this);
 
         databaseManager.addRepository(expireQueries);
         databaseManager.addRepository(auctionQueries);
         databaseManager.addRepository(historicQueries);
+        databaseManager.addRepository(bidQueries);
+        databaseManager.addRepository(bidHistoricQueries);
         databaseManager.addRepository(currencyPendingQueries);
         databaseManager.addRepository(importLogQueries);
         databaseManager.initializeTables();
@@ -197,6 +218,8 @@ public class FAuction extends JavaPlugin {
         auctionCommandManager = new AuctionCommandManager(this);
         expireCommandManager = new ExpireCommandManager(this);
         historicCommandManager = new HistoricCommandManager(this);
+        bidCommandManager = new BidCommandManager(this);
+        bidHistoricCommandManager = new BidHistoricCommandManager(this);
 
         spamManager = new SpamManager(this);
         claimManager = new ClaimManager();
@@ -214,6 +237,14 @@ public class FAuction extends JavaPlugin {
         if (configurationManager.getGlobalConfig().isFeatureFlippingExpiration()) {
             long checkEvery = configurationManager.getGlobalConfig().getCheckEvery();
             expireTask = foliaLib.getScheduler().runTimer(new ExpireSchedule(this), checkEvery, checkEvery);
+        }
+        if (configurationManager.getGlobalConfig().isBidFeatureFlippingExpiration()) {
+            long bidCheckEvery = configurationManager.getGlobalConfig().getBidCheckEvery();
+            bidTask = foliaLib.getScheduler().runTimer(new BidSchedule(this), bidCheckEvery, bidCheckEvery);
+        } else {
+            // Nothing ends the bids then : the items and the money of their bidders stay locked
+            // until the option is turned back on. Kept possible (a maintenance), never silent.
+            getLogger().warning("bid.feature-flipping.item-expiration is false : no bid will end, their items and the money of their bidders stay locked until it is turned back on.");
         }
         if (configurationManager.getGlobalConfig().isFeatureFlippingCacheUpdate()) {
             long updateCacheEvery = configurationManager.getGlobalConfig().getUpdateCacheEvery();
@@ -271,6 +302,9 @@ public class FAuction extends JavaPlugin {
         if (currencyTask != null) {
             currencyTask.cancel();
         }
+        if (bidTask != null) {
+            bidTask.cancel();
+        }
         if (spamManager != null) {
             spamManager.shutdown();
         }
@@ -279,9 +313,17 @@ public class FAuction extends JavaPlugin {
             importManager.shutdown();
         }
 
+        // Before the SQLite save and the close : the raises and hand-overs still in flight are settled
+        // (refunded, or put back on the market) while the database is still there to record it.
+        if (bidCommandManager != null) {
+            bidCommandManager.shutdown();
+        }
+
         if (configurationManager.getDatabase().getSqlType().equals(SQLType.SQLite)) {
             auctionCommandManager.deleteAllOnlyOnDB();
             auctionCommandManager.saveAllAuctionInBddFromSQLiteCache();
+            bidCommandManager.deleteAllOnlyOnDB();
+            bidCommandManager.saveAllBidInBddFromSQLiteCache();
         }
 
         databaseManager.close();
@@ -378,6 +420,8 @@ public class FAuction extends JavaPlugin {
         auctionCommandManager.deleteAll();
         expireCommandManager.deleteAll();
         historicCommandManager.deleteAll();
+        bidCommandManager.deleteAll();
+        bidHistoricCommandManager.deleteAll();
     }
 
     public void purgeAllExpire() {
@@ -390,6 +434,14 @@ public class FAuction extends JavaPlugin {
 
     public void purgeAllHistoric() {
         historicCommandManager.deleteAll();
+    }
+
+    public void purgeAllBid() {
+        bidCommandManager.deleteAll();
+    }
+
+    public void purgeAllBidHistoric() {
+        bidHistoricCommandManager.deleteAll();
     }
 
     /**

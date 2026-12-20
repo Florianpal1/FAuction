@@ -39,4 +39,11 @@ public class AuctionAddEvent extends Event {
     public double getPrice() {
         return price;
     }
+
+    /**
+     * Required by Bukkit to register a listener on this event.
+     */
+    public static HandlerList getHandlerList() {
+        return HANDLER_LIST;
+    }
 }

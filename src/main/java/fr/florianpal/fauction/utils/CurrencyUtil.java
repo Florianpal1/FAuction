@@ -8,6 +8,16 @@ import org.bukkit.entity.Player;
 
 public class CurrencyUtil {
 
+    /**
+     * The whole number of experience points or levels a price stands for. One rule for the check,
+     * the debit and the payment : the debit used to round the remaining balance down (charging the
+     * fraction as a whole unit) while the payment rounded the amount down (dropping it), so every
+     * debit followed by a refund - the escrow of a bid outbid - destroyed up to one unit.
+     */
+    static int wholeUnits(double amount) {
+        return (int) Math.ceil(amount);
+    }
+
     public static boolean haveCurrency(FAuction plugin, OfflinePlayer offlinePlayer, CurrencyType currencyType, double amount) {
 
         switch (currencyType) {
@@ -23,7 +33,7 @@ public class CurrencyUtil {
 
                     if (player == null) return false;
 
-                    if (player.getTotalExperience() >= amount) {
+                    if (player.getTotalExperience() >= wholeUnits(amount)) {
                         return true;
                     }
                 }
@@ -34,7 +44,7 @@ public class CurrencyUtil {
 
                     if (player == null) return false;
 
-                    if (player.getLevel() >= amount) {
+                    if (player.getLevel() >= wholeUnits(amount)) {
                         return true;
                     }
                 }
@@ -60,7 +70,7 @@ public class CurrencyUtil {
 
                     if (player == null) return false;
 
-                    player.setTotalExperience((int) (player.getTotalExperience() - amount));
+                    player.setTotalExperience(player.getTotalExperience() - wholeUnits(amount));
                     return true;
                 }
             }
@@ -70,7 +80,7 @@ public class CurrencyUtil {
 
                     if (player == null) return false;
 
-                    player.setLevel((int) (player.getLevel() - amount));
+                    player.setLevel(player.getLevel() - wholeUnits(amount));
                     return true;
                 }
             }
@@ -93,7 +103,7 @@ public class CurrencyUtil {
 
                     if (player == null) return false;
 
-                    player.giveExp((int) amount);
+                    player.giveExp(wholeUnits(amount));
                 } else {
                     plugin.getCurrencyPendingQueries().addCurrencyPending(offlinePlayer.getUniqueId(), currencyType, amount);
                 }
@@ -105,7 +115,7 @@ public class CurrencyUtil {
 
                     if (player == null) return false;
 
-                    player.giveExpLevels((int) amount);
+                    player.giveExpLevels(wholeUnits(amount));
                 } else {
                     plugin.getCurrencyPendingQueries().addCurrencyPending(offlinePlayer.getUniqueId(), currencyType, amount);
                 }

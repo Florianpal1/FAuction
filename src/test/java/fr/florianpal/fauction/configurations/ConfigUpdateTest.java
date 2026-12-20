@@ -1,11 +1,10 @@
 package fr.florianpal.fauction.configurations;
 
 import dev.dejvokep.boostedyaml.YamlDocument;
-import dev.dejvokep.boostedyaml.dvs.versioning.BasicVersioning;
+import fr.florianpal.fauction.managers.ConfigurationManager;
 import dev.dejvokep.boostedyaml.settings.dumper.DumperSettings;
 import dev.dejvokep.boostedyaml.settings.general.GeneralSettings;
 import dev.dejvokep.boostedyaml.settings.loader.LoaderSettings;
-import dev.dejvokep.boostedyaml.settings.updater.UpdaterSettings;
 import fr.florianpal.fauction.enums.CommandKey;
 import fr.florianpal.fauction.enums.CurrencyType;
 import org.junit.jupiter.api.DisplayName;
@@ -48,7 +47,7 @@ class ConfigUpdateTest {
 
         assertEquals(List.of("ah", "hdv"), updated.getStringList("commands.root"));
         assertEquals(List.of("sell"), updated.getStringList("commands.sell"));
-        assertEquals("13", String.valueOf(updated.get("version")));
+        assertEquals("14", String.valueOf(updated.get("version")));
 
         // Nothing the administrator wrote moved.
         assertEquals("fr", updated.getString("lang"));
@@ -92,7 +91,7 @@ class ConfigUpdateTest {
                   root: ["market"]
                 """);
 
-        assertEquals("13", String.valueOf(updated.get("version")));
+        assertEquals("14", String.valueOf(updated.get("version")));
         assertEquals(500, updated.getInt("import.batch-size"));
         assertEquals("VAULT", updated.getString("import.currency-map.Vault"));
         assertEquals("fr", updated.getString("lang"));
@@ -127,6 +126,44 @@ class ConfigUpdateTest {
         assertEquals(null, globalConfig.getImportCurrencyMap().get("playerpoints"));
     }
 
+    @Test
+    @DisplayName("A config.yml of version 13 gains the bid section and its command name, and keeps every key of its own maps")
+    void theBidSectionArrivesOnUpdate() throws IOException {
+
+        YamlDocument updated = update("""
+                version: 13
+                lang: "fr"
+                commands:
+                  root: ["market"]
+                limitations:
+                  default: 12
+                  vip: 30
+                min-price:
+                  DIAMOND: 100
+                max-price:
+                  DIAMOND: 1000
+                import:
+                  currency-map:
+                    CoinsEngine-coins: VAULT
+                """);
+
+        assertEquals("14", String.valueOf(updated.get("version")));
+        assertEquals(List.of("bid"), updated.getStringList("commands.bid"));
+        assertEquals(List.of("market"), updated.getStringList("commands.root"));
+        assertEquals(5, updated.getInt("bid.limitations.default"));
+
+        // The administrator's own keys, which the shipped file does not list, survive the update.
+        assertEquals(30, updated.getInt("limitations.vip"));
+        assertEquals(100, updated.getInt("min-price.DIAMOND"));
+        assertEquals(1000, updated.getInt("max-price.DIAMOND"));
+        assertEquals("VAULT", updated.getString("import.currency-map.CoinsEngine-coins"));
+
+        GlobalConfig globalConfig = new GlobalConfig();
+        globalConfig.load(updated);
+        assertEquals(3600, globalConfig.getBidTime());
+        assertEquals(1.0, globalConfig.getBidMinIncrement());
+    }
+
     /**
      * The very settings {@code ConfigurationManager} uses for config.yml, against the resource the
      * jar ships.
@@ -139,10 +176,7 @@ class ConfigUpdateTest {
                     GeneralSettings.builder().setUseDefaults(false).build(),
                     LoaderSettings.builder().setAutoUpdate(true).build(),
                     DumperSettings.DEFAULT,
-                    UpdaterSettings.builder()
-                            .setVersioning(new BasicVersioning("version"))
-                            .setOptionSorting(UpdaterSettings.DEFAULT_OPTION_SORTING)
-                            .build()
+                    ConfigurationManager.globalConfigUpdaterSettings()
             );
         }
     }

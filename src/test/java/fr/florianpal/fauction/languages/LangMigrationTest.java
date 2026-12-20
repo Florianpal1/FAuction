@@ -112,7 +112,7 @@ class LangMigrationTest {
         Lang lang = loadWith(code, legacyFile(code));
         String file = fileOf(code);
 
-        assertEquals("2", versionOf(code), "the file is versioned from now on");
+        assertEquals(Lang.VERSION, versionOf(code), "the file is versioned from now on");
         assertFalse(file.contains("acf-minecraft"), "the unused section is gone");
         assertFalse(file.contains("acf-core"), "the framework section is gone");
 
@@ -177,6 +177,42 @@ class LangMigrationTest {
         assertEquals("Nope.", lang.raw("fauction.error.permission_denied").orElseThrow());
     }
 
+    /**
+     * A file of version 2 : the shipped one of the release before the bids, i.e. the current one
+     * without any bid key.
+     */
+    private String version2File(String code) throws IOException {
+        try (InputStream in = Objects.requireNonNull(getClass().getResourceAsStream("/lang_" + code + ".yml"))) {
+            String shipped = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            return shipped.lines()
+                    .filter(line -> !line.matches("\\s+(bid_|outbid_|max_bid).*"))
+                    .map(line -> line.startsWith("version:") ? "version: 2" : line)
+                    .reduce("", (file, line) -> file + line + "\n");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "ru", "zhcn"})
+    @DisplayName("A file of version 2 gains the bid messages and keeps what the administrator wrote")
+    void version2FileGainsTheBidMessages(String code) throws IOException {
+        String file = version2File(code);
+        assertFalse(file.contains("bid_won"), "the fixture has no bid key");
+        String customised = file
+                .replaceFirst("(?m)^  spam: .*$", "  spam: \"&4Slow down.\"")
+                .replaceFirst("(?m)^    permission_denied: .*$", "    permission_denied: \"Nope.\"");
+
+        Lang lang = loadWith(code, customised);
+
+        assertEquals(Lang.VERSION, versionOf(code));
+        for (MessageKeys key : MessageKeys.values()) {
+            if (key.name().contains("BID")) {
+                assertTrue(lang.raw(key.getKey()).isPresent(), code + " did not gain " + key.getKey());
+            }
+        }
+        assertEquals("§4Slow down.", lang.message(MessageKeys.SPAM).orElseThrow());
+        assertEquals("Nope.", lang.raw("fauction.error.permission_denied").orElseThrow(), "the v2 relocations are not replayed over it");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"en", "fr", "ru", "zhcn"})
     @DisplayName("A file already migrated is left alone")
@@ -202,7 +238,7 @@ class LangMigrationTest {
     void freshInstallWritesTheFile(String code, String auctionOpen) throws IOException {
         Lang lang = loadWith(code, null);
 
-        assertEquals("2", versionOf(code));
+        assertEquals(Lang.VERSION, versionOf(code));
         assertEquals(auctionOpen, lang.raw("fauction.auction_open").orElseThrow());
         assertFalse(dataFolder.resolve("lang_" + code + ".yml.bak").toFile().exists(), "nothing to back up");
     }

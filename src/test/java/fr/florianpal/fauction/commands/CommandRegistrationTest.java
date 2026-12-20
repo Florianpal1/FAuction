@@ -156,6 +156,40 @@ class CommandRegistrationTest extends FAuctionTestBase {
         assertEquals("fauction.sell", sellPermission);
     }
 
+    @Test
+    @DisplayName("The bid commands are registered, the literals list and cancel next to the start price")
+    void theBidCommandsAreRegistered() {
+
+        Set<String> paths = paths(register("lang: \"en\"\n"));
+
+        assertTrue(paths.contains("ah bid priceEntry"), paths.toString());
+        assertTrue(paths.contains("ah bid list"), paths.toString());
+        assertTrue(paths.contains("ah bid cancel bidId"), paths.toString());
+        assertTrue(paths.contains("ah admin purge bid"), paths.toString());
+    }
+
+    @Test
+    @DisplayName("Renaming bid renames its three commands and keeps fauction.bid on each of them")
+    void renamingBidKeepsItsPermission() {
+
+        CommandManager<Object> manager = register("""
+                commands:
+                  bid: ["enchere", "bid"]
+                """);
+
+        Set<String> paths = paths(manager);
+        assertTrue(paths.contains("ah enchere priceEntry"), paths.toString());
+        assertTrue(paths.contains("ah enchere list"), paths.toString());
+        assertTrue(paths.contains("ah enchere cancel bidId"), paths.toString());
+        assertEquals(Set.of("enchere", "bid"), aliasesOf(manager, "enchere"));
+
+        List<String> permissions = manager.commands().stream()
+                .filter(command -> path(command.components()).startsWith("ah enchere"))
+                .map(command -> command.commandPermission().permissionString())
+                .toList();
+        assertEquals(List.of("fauction.bid", "fauction.bid", "fauction.bid"), permissions);
+    }
+
     private CommandManager<Object> register(String yaml) {
 
         CommandsConfig commandsConfig = new CommandsConfig();

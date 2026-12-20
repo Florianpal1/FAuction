@@ -1,6 +1,6 @@
 # Language file of FAuction. "version" is managed by the plugin : leave it alone,
 # it is what lets your own texts be kept when new keys are added.
-version: 2
+version: 3
 fauction:
   help_description: "显示本帮助页面."
   auction_list_help_description: "打开竞拍市场"
@@ -12,6 +12,9 @@ fauction:
   auction_search_help_description: "搜索物品"
   clear_cache_help_description: "清空缓存"
   migrate_help_description: "迁移至其他版本."
+  bid_help_description: "为手中的物品堆开始一次拍卖竞价"
+  bid_list_help_description: "打开竞价拍卖行"
+  bid_cancel_help_description: "取消一个尚未有人出价的竞价"
   import_list_help_description: "列出导入模块及其是否可用."
   import_run_help_description: "导入其他拍卖行插件的数据."
   import_status_help_description: "当前导入的进度."
@@ -59,6 +62,21 @@ fauction:
   item_blacklist: "You cannot sell this item !"
 
   auction_purge: "You have erased all data."
+
+  bid_add_success: "你已为 {item} 开始竞价拍卖, 起拍价 {price}."
+  bid_placed_success: "你对 {item} 出价 {price}."
+  bid_too_low: "已有其他玩家提高了出价, 请重试."
+  outbid_notification: "你对 {item} 的出价已被超过, 新出价为 {price}. 你的钱已退还."
+  bid_won: "你以 {price} 的价格竞拍到了 {item}."
+  bid_sold: "你的 {item} 竞价拍卖已结束, 以 {price} 售出."
+  bid_ended_no_winner: "你的一次 {item} 竞价拍卖已结束且无人出价, 物品正在过期物品中等待你领取."
+  bid_your_item: "你不能对自己的物品出价."
+  bid_already_yours: "你已经是这件物品的最高出价者."
+  max_bid: "你当前不能再进行更多次竞价."
+  bid_cancelled: "你取消了本次出价."
+  bid_cancel_success: "你已从竞价拍卖行下架 {item}."
+  bid_cancel_has_bidder: "此次竞价已有人出价, 无法再取消."
+  bid_ended: "该拍卖已结束,不再接受出价."
 
   import_sqlite_refused: "&c导入需要共享的 SQL 数据库 (MySQL, MariaDB 或 PostgreSQL): 在 SQLite 下, 关服时会从内存重写拍卖数据, 导入的数据将会丢失. 请先将 FAuction 迁移至上述数据库之一."
   import_already_running: "&c已有导入正在进行: /ah admin import status 或 /ah admin import cancel."

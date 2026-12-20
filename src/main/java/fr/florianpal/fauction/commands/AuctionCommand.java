@@ -2,14 +2,17 @@ package fr.florianpal.fauction.commands;
 
 import fr.florianpal.fauction.FAuction;
 import fr.florianpal.fauction.configurations.GlobalConfig;
+import fr.florianpal.fauction.enums.ClaimType;
 import fr.florianpal.fauction.enums.MigrateVersion;
 import fr.florianpal.fauction.enums.SpamAction;
 import fr.florianpal.fauction.events.AuctionAddEvent;
+import fr.florianpal.fauction.events.BidAddEvent;
 import fr.florianpal.fauction.gui.subGui.*;
 import fr.florianpal.fauction.languages.MessageKeys;
 import fr.florianpal.fauction.managers.ClaimManager;
 import fr.florianpal.fauction.managers.SpamManager;
 import fr.florianpal.fauction.managers.commandmanagers.AuctionCommandManager;
+import fr.florianpal.fauction.managers.commandmanagers.BidCommandManager;
 import fr.florianpal.fauction.managers.commandmanagers.ExpireCommandManager;
 import fr.florianpal.fauction.managers.commandmanagers.HistoricCommandManager;
 import fr.florianpal.fauction.objects.Auction;
@@ -48,6 +51,7 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -81,6 +85,8 @@ public class AuctionCommand {
 
     private static final String EXPIRE = "${expire}";
 
+    private static final String BID = "${bid}";
+
     private static final String HELP = "${help}";
 
     private static final String ADMIN = "${admin}";
@@ -107,6 +113,8 @@ public class AuctionCommand {
 
     private final HistoricCommandManager historicCommandManager;
 
+    private final BidCommandManager bidCommandManager;
+
     private final SpamManager spamManager;
 
     private final GlobalConfig globalConfig;
@@ -122,6 +130,7 @@ public class AuctionCommand {
         this.spamManager = plugin.getSpamManager();
         this.globalConfig = plugin.getConfigurationManager().getGlobalConfig();
         this.historicCommandManager = plugin.getHistoricCommandManager();
+        this.bidCommandManager = plugin.getBidCommandManager();
 
         df = new DecimalFormat(plugin.getConfigurationManager().getGlobalConfig().getDecimalFormat());
         df.setDecimalFormatSymbols(DecimalFormatSymbols.getInstance(Locale.ENGLISH));
@@ -446,6 +455,231 @@ public class AuctionCommand {
         return true;
     }
 
+    @Command(ROOT + SPACE + BID + SPACE + "<priceEntry>")
+    @Permission("fauction.bid")
+    @CommandDescription("{@@fauction.bid_help_description}")
+    public void onBid(Player playerSender, @Argument(value = "priceEntry", parserName = PRICE_PARSER) double priceEntry) {
+
+        if (spamManager.spamTest(playerSender, SpamAction.TRANSACTION)) {
+            return;
+        }
+
+        // Reserved on the main thread, and kept separate from the classic sale claim : a player can
+        // sell and start a bid in the very same tick without either blocking the other.
+        long bidClaim = plugin.getClaimManager().tryClaimBid(playerSender.getUniqueId());
+        if (bidClaim == ClaimManager.NOT_CLAIMED) {
+            return;
+        }
+
+        ItemStack itemToSell = playerSender.getInventory().getItemInMainHand().clone();
+
+        double startPrice = FormatUtil.applyMoneyFormat(priceEntry, df, globalConfig.isFeatureFlippingMoneyFormat());
+
+        // Everything is checked while the item is still in the inventory, so a refused bid has
+        // nothing to give back.
+        if (!isBidStartable(playerSender, itemToSell, startPrice)) {
+            plugin.getClaimManager().releaseBid(playerSender.getUniqueId(), bidClaim);
+            return;
+        }
+
+        AtomicBoolean itemTaken = new AtomicBoolean(false);
+
+        FAuction.newChain(playerSender).asyncFirst(() -> bidCommandManager.getBids(playerSender.getUniqueId())).syncLast(bids -> {
+
+            int limitations;
+            if (plugin.getConfigurationManager().getGlobalConfig().isLimitationsUseMetaLuckperms()) {
+                limitations = plugin.getLimitationManager().getBidLimitationByMeta(playerSender);
+            } else {
+                limitations = plugin.getLimitationManager().getBidLimitationByConfig(playerSender);
+            }
+
+            if (limitations != -1 && limitations <= bids.size()) {
+                MessageUtil.sendMessage(plugin, playerSender, MessageKeys.MAX_BID);
+                return;
+            }
+
+            // The hand may have changed during the round trip, only the checked item can be bid on.
+            ItemStack inHand = playerSender.getInventory().getItemInMainHand();
+            if (!inHand.isSimilar(itemToSell) || inHand.getAmount() != itemToSell.getAmount()) {
+                return;
+            }
+
+            if (globalConfig.isFeatureDuplicationHashCodeControl()) {
+                if (itemHash.contains((Integer) itemToSell.hashCode())) {
+                    return;
+                }
+                itemHash.add((Integer) itemToSell.hashCode());
+            }
+
+            // Taken and resynchronised right away, so the client cannot keep a ghost item and send
+            // it back to the server.
+            playerSender.getInventory().setItemInMainHand(null);
+            playerSender.updateInventory();
+            itemTaken.set(true);
+
+            Date endDate = new Date(System.currentTimeMillis() + globalConfig.getBidTime() * 1000L);
+
+            FAuction.newChain(playerSender).asyncFirst(() -> bidCommandManager.addBid(playerSender, itemToSell, startPrice, endDate)).syncLast(added -> {
+
+                if (globalConfig.isFeatureDuplicationHashCodeControl()) {
+                    itemHash.remove((Integer) itemToSell.hashCode());
+                }
+
+                if (!Boolean.TRUE.equals(added)) {
+                    plugin.getLogger().severe("Bid of " + playerSender.getName() + " could not be saved, item given back");
+                    resetItem(playerSender, itemToSell);
+                    return;
+                }
+
+                String itemName = itemToSell.getItemMeta().getDisplayName() == null || itemToSell.getItemMeta().getDisplayName().isEmpty() ? itemToSell.getType().toString() : itemToSell.getItemMeta().getDisplayName();
+                plugin.getLogger().info("Player " + playerSender.getName() + " started a bid on ah Item : " + itemName + ", At start price : " + startPrice);
+
+                Bukkit.getPluginManager().callEvent(new BidAddEvent(playerSender, itemToSell, startPrice));
+
+                MessageUtil.sendMessage(plugin, playerSender, MessageKeys.BID_ADD_SUCCESS, "{item}", FormatUtil.titleItemFormat(itemToSell), "{price}", df.format(startPrice));
+            }, added -> {
+
+                // Same reason as above : the hash must not survive the round trip, and it is no
+                // longer removed by the sync step that has just been skipped.
+                if (globalConfig.isFeatureDuplicationHashCodeControl()) {
+                    itemHash.remove((Integer) itemToSell.hashCode());
+                }
+
+                if (!Boolean.TRUE.equals(added)) {
+                    // The item left the inventory, was never saved, and the seller is gone : park it
+                    // in their expired items rather than losing it, exactly like a classic sale.
+                    Auction lost = new Auction(-1, playerSender.getUniqueId(), playerSender.getName(), startPrice, SerializationUtil.serialize(itemToSell), System.currentTimeMillis());
+                    if (!plugin.getExpireCommandManager().addExpire(lost)) {
+                        plugin.getLogger().severe("Bid of " + playerSender.getName() + " could not be saved, and the seller left before the item could be given back ; the item is lost.");
+                        return;
+                    }
+                    plugin.getLogger().severe("Bid of " + playerSender.getName() + " could not be saved, and the seller left before the item could be given back ; moved to their expired items.");
+                }
+            }).execute(() -> plugin.getClaimManager().releaseBid(playerSender.getUniqueId(), bidClaim));
+
+        }).execute(() -> {
+            // The bid is released by the chain that really took the item, if any.
+            if (!itemTaken.get()) {
+                plugin.getClaimManager().releaseBid(playerSender.getUniqueId(), bidClaim);
+            }
+        });
+    }
+
+    /**
+     * Every check done before the item leaves the inventory to start a bid. The default min/max price
+     * bounds only apply when bid.applyDefaultPriceLimits is enabled, a start price not needing to make
+     * sense against the same bounds as an immediate sale.
+     */
+    boolean isBidStartable(Player playerSender, ItemStack itemToSell, double startPrice) {
+
+        if (itemToSell.getType().equals(Material.AIR)) {
+            MessageUtil.sendMessage(plugin, playerSender, MessageKeys.ITEM_AIR);
+            return false;
+        }
+
+        if (startPrice < 0) {
+            MessageUtil.sendMessage(plugin, playerSender, MessageKeys.NEGATIVE_PRICE);
+            return false;
+        }
+
+        if (globalConfig.getBlacklistItem().contains(itemToSell.getType())) {
+            MessageUtil.sendMessage(plugin, playerSender, MessageKeys.ITEM_BLACKLIST);
+            return false;
+        }
+
+        if (!globalConfig.isBidApplyDefaultPriceLimits()) {
+            return true;
+        }
+
+        if (!haveCorrectMinPrice(itemToSell, playerSender, startPrice)) {
+            return false;
+        }
+
+        if (!haveCorrectMaxPrice(itemToSell, playerSender, startPrice)) {
+            return false;
+        }
+
+        return haveCorrectShulkerPrice(playerSender, itemToSell, startPrice);
+    }
+
+    @Command(ROOT + SPACE + BID + SPACE + "list")
+    @Permission("fauction.bid")
+    @CommandDescription("{@@fauction.bid_list_help_description}")
+    public void onBidList(Player playerSender) {
+
+        if (spamManager.spamTest(playerSender, SpamAction.COMMAND)) {
+            return;
+        }
+
+        FAuction.newChain(playerSender).asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
+            BidsGui bidsGui = new BidsGui(plugin, playerSender, bids, 1, null, null);
+            bidsGui.initialize();
+            MessageUtil.sendMessage(plugin, playerSender, MessageKeys.AUCTION_OPEN);
+        }).execute();
+    }
+
+    @Command(ROOT + SPACE + BID + SPACE + "cancel <bidId>")
+    @Permission("fauction.bid")
+    @CommandDescription("{@@fauction.bid_cancel_help_description}")
+    public void onBidCancel(Player playerSender, @Argument("bidId") int bidId) {
+
+        if (spamManager.spamTest(playerSender, SpamAction.TRANSACTION)) {
+            return;
+        }
+
+        // Ownership checked before reserving anything, exactly like AuctionsGui's right-click handling
+        // ("a right click on someone else auction only opens a preview, no need to reserve") : a
+        // player spamming /ah bid cancel on a bid he doesn't own never holds the claim, so he cannot
+        // suppress another player's confirm click on it.
+        FAuction.newChain(playerSender).asyncFirst(() -> bidCommandManager.bidExist(bidId)).syncLast(existing -> {
+
+            if (existing == null || !existing.getSellerUuid().equals(playerSender.getUniqueId())) {
+                return;
+            }
+
+            // Refused before the bid is ever claimed : claiming it only to put it back would give it a
+            // new id, and break every confirm gui opened on it by the bidders.
+            if (existing.hasBidder()) {
+                MessageUtil.sendMessage(plugin, playerSender, MessageKeys.BID_CANCEL_HAS_BIDDER);
+                return;
+            }
+
+            long bidClaim = plugin.getClaimManager().tryClaim(ClaimType.BID, bidId);
+            if (bidClaim == ClaimManager.NOT_CLAIMED) {
+                return;
+            }
+
+            FAuction.newChain(playerSender).asyncFirst(() -> bidCommandManager.claim(bidId)).syncLast(claimed -> {
+
+                if (claimed == null) {
+                    return;
+                }
+
+                // Checked again on the freshly claimed row, not the read above : a bid placed in the
+                // window between the two (e.g. from another server sharing the same database) must
+                // still block the cancellation instead of silently dropping the bidder's money and
+                // item. Put back on the market rather than refunding-and-cancelling anyway, consistent
+                // with a bid already engaged never being cancellable by its own seller.
+                if (claimed.hasBidder()) {
+                    MessageUtil.sendMessage(plugin, playerSender, MessageKeys.BID_CANCEL_HAS_BIDDER);
+                    bidCommandManager.restore(claimed);
+                    return;
+                }
+
+                resetItem(playerSender, claimed.getItemStack());
+                MessageUtil.sendMessage(plugin, playerSender, MessageKeys.BID_CANCEL_SUCCESS, "{item}", FormatUtil.titleItemFormat(claimed.getItemStack()));
+            }, claimed -> {
+                // The seller left before the item could be handed back : the row is already gone,
+                // so put the bid back on the market rather than destroying the item.
+                if (claimed == null) {
+                    return;
+                }
+                plugin.getLogger().severe("Bid " + claimed.getId() + " of " + claimed.getSellerName() + " was claimed for cancellation, but the seller left before the item could be given back ; put back on the market instead of being lost.");
+                bidCommandManager.restore(claimed);
+            }).execute(() -> plugin.getClaimManager().release(ClaimType.BID, bidId, bidClaim));
+        }).execute();
+    }
+
     @Command(ROOT + SPACE + EXPIRE)
     @Permission("fauction.expire")
     @CommandDescription("{@@fauction.expire_add_help_description}")
@@ -513,6 +747,17 @@ public class AuctionCommand {
 
         FAuction.newChain().async(() -> {
             plugin.purgeAllAuction();
+            MessageUtil.sendMessage(plugin, playerSender, MessageKeys.AUCTION_PURGE);
+        }).execute();
+    }
+
+    @Command(ROOT + SPACE + ADMIN + SPACE + "purge bid")
+    @Permission("fauction.admin.purge.bid")
+    @CommandDescription("{@@fauction.reload_help_description}")
+    public void onPurgeAllBid(Player playerSender) {
+
+        FAuction.newChain().async(() -> {
+            plugin.purgeAllBid();
             MessageUtil.sendMessage(plugin, playerSender, MessageKeys.AUCTION_PURGE);
         }).execute();
     }

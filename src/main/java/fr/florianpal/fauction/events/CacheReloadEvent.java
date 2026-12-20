@@ -37,4 +37,11 @@ public class CacheReloadEvent extends Event {
     public CacheType getCacheType() {
         return cacheType;
     }
+
+    /**
+     * Required by Bukkit to register a listener on this event.
+     */
+    public static HandlerList getHandlerList() {
+        return HANDLER_LIST;
+    }
 }

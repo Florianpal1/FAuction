@@ -64,7 +64,35 @@ public enum MessageKeys {
     IMPORT_REPORT_FILE,
     IMPORT_FORCE_WARNING,
 
-    DATABASEERROR;
+    DATABASEERROR,
+
+    BID_ADD_SUCCESS,
+
+    BID_PLACED_SUCCESS,
+
+    BID_TOO_LOW,
+
+    OUTBID_NOTIFICATION,
+
+    BID_WON,
+
+    BID_SOLD,
+
+    BID_ENDED_NO_WINNER,
+
+    BID_YOUR_ITEM,
+
+    BID_ALREADY_YOURS,
+
+    MAX_BID,
+
+    BID_CANCELLED,
+
+    BID_CANCEL_SUCCESS,
+
+    BID_CANCEL_HAS_BIDDER,
+
+    BID_ENDED;
 
     private static final String PREFIX = "fauction";
 

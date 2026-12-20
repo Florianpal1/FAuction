@@ -34,4 +34,11 @@ public class ExpireRemoveEvent extends Event {
     }
 
 
+
+    /**
+     * Required by Bukkit to register a listener on this event.
+     */
+    public static HandlerList getHandlerList() {
+        return HANDLER_LIST;
+    }
 }
