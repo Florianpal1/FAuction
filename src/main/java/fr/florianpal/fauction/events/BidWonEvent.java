@@ -32,4 +32,11 @@ public class BidWonEvent extends Event {
     public Bid getBid() {
         return bid;
     }
+
+    /**
+     * Required by Bukkit to register a listener on this event.
+     */
+    public static HandlerList getHandlerList() {
+        return HANDLER_LIST;
+    }
 }

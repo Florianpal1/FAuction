@@ -90,7 +90,9 @@ public enum MessageKeys {
 
     BID_CANCEL_SUCCESS,
 
-    BID_CANCEL_HAS_BIDDER;
+    BID_CANCEL_HAS_BIDDER,
+
+    BID_ENDED;
 
     private static final String PREFIX = "fauction";
 

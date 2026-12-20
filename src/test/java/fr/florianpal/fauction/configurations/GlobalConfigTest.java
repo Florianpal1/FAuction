@@ -86,6 +86,39 @@ class GlobalConfigTest {
     }
 
     @Test
+    @DisplayName("Unusable bid values fall back on safe ones : no free raise, no bid ended at once, no check every tick")
+    void unusableBidValuesAreFloored() {
+
+        GlobalConfig config = new GlobalConfig();
+        config.load(TestConfigs.of("""
+                lang: "en"
+                bid:
+                  expiration:
+                    time: 0
+                    checkEvery: -5
+                  minIncrement: .nan
+                """));
+
+        assertEquals(1.0, config.getBidMinIncrement(), "NaN slips through Math.max");
+        assertTrue(config.getBidTime() >= 1);
+        assertTrue(config.getBidCheckEvery() >= 1);
+    }
+
+    @Test
+    @DisplayName("An infinite minimum increment falls back on the default")
+    void infiniteIncrementFallsBack() {
+
+        GlobalConfig config = new GlobalConfig();
+        config.load(TestConfigs.of("""
+                lang: "en"
+                bid:
+                  minIncrement: .inf
+                """));
+
+        assertEquals(1.0, config.getBidMinIncrement());
+    }
+
+    @Test
     @DisplayName("The values of the file win over the defaults")
     void fileValuesWin() {
 

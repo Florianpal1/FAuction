@@ -65,6 +65,7 @@ fauction:
   bid_cancelled: "Vous avez annulé votre enchère."
   bid_cancel_success: "Vous avez retiré l'item {item} de la salle des enchères."
   bid_cancel_has_bidder: "Cette enchère a déjà reçu une mise et ne peut plus être annulée."
+  bid_ended: "Cette enchère est terminée, elle ne prend plus de mise."
 
   import_sqlite_refused: "&cL'import exige une base SQL partagée (MySQL, MariaDB ou PostgreSQL) : en SQLite les ventes sont réécrites depuis la mémoire à l'arrêt et les données importées seraient perdues. Passez d'abord FAuction sur l'une d'elles."
   import_already_running: "&cUn import est déjà en cours : /ah admin import status, ou /ah admin import cancel."

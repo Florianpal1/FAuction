@@ -29,4 +29,11 @@ public class CacheBidReloadEvent extends Event {
     public Map<UUID, List<Bid>> getCache() {
         return cache;
     }
+
+    /**
+     * Required by Bukkit to register a listener on this event.
+     */
+    public static HandlerList getHandlerList() {
+        return HANDLER_LIST;
+    }
 }

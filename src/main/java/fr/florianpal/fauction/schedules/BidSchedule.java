@@ -15,8 +15,11 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 public class BidSchedule implements Runnable {
 
@@ -24,8 +27,15 @@ public class BidSchedule implements Runnable {
 
     private List<Bid> bids = new ArrayList<>();
 
+    /**
+     * The decimalFormat of config.yml, so the prices of the messages read like everywhere else.
+     */
+    private final DecimalFormat df;
+
     public BidSchedule(FAuction plugin) {
         this.plugin = plugin;
+        this.df = new DecimalFormat(plugin.getConfigurationManager().getGlobalConfig().getDecimalFormat());
+        this.df.setDecimalFormatSymbols(DecimalFormatSymbols.getInstance(Locale.ENGLISH));
     }
 
     @Override
@@ -120,10 +130,10 @@ public class BidSchedule implements Runnable {
         plugin.getBidHistoricCommandManager().addBidHistoric(bid, bid.getCurrentBidderUuid(), bid.getCurrentBidderName());
 
         if (seller.isOnline()) {
-            MessageUtil.sendMessage(plugin, seller.getPlayer(), MessageKeys.BID_SOLD, "{item}", FormatUtil.titleItemFormat(bid.getItemStack()), "{price}", String.valueOf(bid.getCurrentPrice()));
+            MessageUtil.sendMessage(plugin, seller.getPlayer(), MessageKeys.BID_SOLD, "{item}", FormatUtil.titleItemFormat(bid.getItemStack()), "{price}", df.format(bid.getCurrentPrice()));
         }
         if (winner.isOnline()) {
-            MessageUtil.sendMessage(plugin, winner.getPlayer(), MessageKeys.BID_WON, "{item}", FormatUtil.titleItemFormat(bid.getItemStack()), "{price}", String.valueOf(bid.getCurrentPrice()));
+            MessageUtil.sendMessage(plugin, winner.getPlayer(), MessageKeys.BID_WON, "{item}", FormatUtil.titleItemFormat(bid.getItemStack()), "{price}", df.format(bid.getCurrentPrice()));
         }
 
         // completeSale() may run asynchronously (winner gone before the hand-over), where a

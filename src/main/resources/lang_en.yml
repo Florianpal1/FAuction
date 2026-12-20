@@ -64,6 +64,7 @@ fauction:
   bid_cancelled: "You cancelled your bid."
   bid_cancel_success: "You removed {item} from the bid house."
   bid_cancel_has_bidder: "This bid already has a bidder and cannot be cancelled anymore."
+  bid_ended: "This bid has ended, it takes no more bids."
 
   import_sqlite_refused: "&cThe import needs a shared SQL database (MySQL, MariaDB or PostgreSQL) : in SQLite the sales are rewritten from memory on shutdown and the imported data would be lost. Move FAuction to one of them first."
   import_already_running: "&cAn import is already running : /ah admin import status, or /ah admin import cancel."

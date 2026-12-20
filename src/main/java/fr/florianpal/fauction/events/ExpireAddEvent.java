@@ -33,4 +33,11 @@ public class ExpireAddEvent extends Event {
     public Auction getAuction() {
         return auction;
     }
+
+    /**
+     * Required by Bukkit to register a listener on this event.
+     */
+    public static HandlerList getHandlerList() {
+        return HANDLER_LIST;
+    }
 }

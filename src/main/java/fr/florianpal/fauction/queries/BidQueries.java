@@ -35,7 +35,11 @@ public class BidQueries implements IDatabaseTable {
     // read and the write, on top of the ClaimManager reservation taken before this call.
     private static final String UPDATE_BID = "UPDATE bids SET currentPrice=?, currentBidderUuid=?, currentBidderName=? WHERE id=? AND currentPrice=?";
 
-    private static final String DELETE_BID = "DELETE FROM bids WHERE id=?";
+    // A raise by a player is also refused once the bid has ended : BidSchedule only closes it at its
+    // next run, which can come long after the end date shown to the players.
+    private static final String RAISE_BID = UPDATE_BID + " AND endDate>?";
+
+    private static final String DELETE_BID ="DELETE FROM bids WHERE id=?";
 
     private static final String DELETE_ALL = "DELETE FROM bids";
 
@@ -110,16 +114,32 @@ public class BidQueries implements IDatabaseTable {
      * against an already-outdated price is rejected instead of silently overwriting a higher bid.
      */
     public boolean updateBid(int id, double previousPrice, double newPrice, UUID bidderUuid, String bidderName) {
+        return update(UPDATE_BID, id, previousPrice, newPrice, bidderUuid, bidderName, null);
+    }
+
+    /**
+     * A raise placed by a player : {@link #updateBid} plus the refusal of a bid whose end date is not
+     * after {@code now}. {@link #updateBid} stays unguarded, it re-applies the bidder of a bid that is
+     * being put back, possibly after its end date.
+     */
+    public boolean raiseBid(int id, double previousPrice, double newPrice, UUID bidderUuid, String bidderName, long now) {
+        return update(RAISE_BID, id, previousPrice, newPrice, bidderUuid, bidderName, now);
+    }
+
+    private boolean update(String sql, int id, double previousPrice, double newPrice, UUID bidderUuid, String bidderName, Long now) {
 
         try (Connection connection = databaseManager.getConnection()) {
 
-            try (PreparedStatement statement = connection.prepareStatement(UPDATE_BID)) {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
 
                 statement.setDouble(1, newPrice);
                 statement.setString(2, bidderUuid.toString());
                 statement.setString(3, bidderName);
                 statement.setInt(4, id);
                 statement.setDouble(5, previousPrice);
+                if (now != null) {
+                    statement.setLong(6, now);
+                }
                 return statement.executeUpdate() > 0;
             }
         } catch (SQLException e) {

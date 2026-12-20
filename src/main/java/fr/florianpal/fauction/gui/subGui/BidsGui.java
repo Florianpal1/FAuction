@@ -31,6 +31,12 @@ import java.util.List;
 
 public class BidsGui extends AbstractGuiWithBids {
 
+    /**
+     * The permission of /ah bid, also required to bid from the gui : the gui can be reached without
+     * the command, through a bidGui button of any menu.
+     */
+    public static final String BID_PERMISSION = "fauction.bid";
+
     private final BidConfig bidConfig;
 
     public BidsGui(FAuction plugin, Player player, List<Bid> bids, int page, Category category, Sort sort) {
@@ -115,6 +121,13 @@ public class BidsGui extends AbstractGuiWithBids {
             return;
         }
 
+        // Refused before the bid is ever claimed : claiming it only to put it back would give it a
+        // new id, and break every confirm gui opened on it by the bidders.
+        if (isOwner && !isModCanCancel && bid.hasBidder()) {
+            MessageUtil.sendMessage(plugin, player, MessageKeys.BID_CANCEL_HAS_BIDDER);
+            return;
+        }
+
         int bidId = bid.getId();
 
         long bidClaim = plugin.getClaimManager().tryClaim(ClaimType.BID, bidId);
@@ -140,20 +153,11 @@ public class BidsGui extends AbstractGuiWithBids {
             }
 
             try {
-                if (b.hasBidder()) {
-                    OfflinePlayer bidder = Bukkit.getOfflinePlayer(b.getCurrentBidderUuid());
-                    if (!CurrencyUtil.giveCurrency(plugin, bidder, globalConfig.getCurrencyType(), b.getCurrentPrice())) {
-                        plugin.getLogger().severe("Refund of " + b.getCurrentBidderName() + " (" + b.getCurrentPrice() + ") on cancelled bid " + b.getId() + " failed ; manual correction required.");
-                    }
-                }
-
                 if (isModCanCancel) {
                     // The item goes back to its owner, exactly like a moderator cancel of a classic
-                    // auction, never into the moderator's own inventory.
-                    Auction asExpire = new Auction(0, b.getSellerUuid(), b.getSellerName(), b.getStartPrice(), SerializationUtil.serialize(b.getItemStack()), b.getStartDate().getTime());
-                    if (!plugin.getExpireCommandManager().addExpire(asExpire)) {
-                        plugin.getLogger().severe("Bid " + b.getId() + " of " + b.getSellerName() + " could not be moved to the expired items by moderator " + player.getName() + " ; put back on the market instead of being lost.");
-                        bidCommandManager.restore(b);
+                    // auction, never into the moderator's own inventory ; the bidder is refunded only
+                    // once the item has really left (see returnToSeller).
+                    if (!bidCommandManager.returnToSeller(b)) {
                         return;
                     }
                 } else if (player.getInventory().firstEmpty() == -1) {
@@ -191,6 +195,10 @@ public class BidsGui extends AbstractGuiWithBids {
     }
 
     private void handleBid(Bid bid) {
+        if (!player.hasPermission(BID_PERMISSION)) {
+            return;
+        }
+
         if (bid.getSellerUuid().equals(player.getUniqueId())) {
             MessageUtil.sendMessage(plugin, player, MessageKeys.BID_YOUR_ITEM);
             return;
@@ -198,6 +206,11 @@ public class BidsGui extends AbstractGuiWithBids {
 
         if (bid.hasBidder() && bid.getCurrentBidderUuid().equals(player.getUniqueId())) {
             MessageUtil.sendMessage(plugin, player, MessageKeys.BID_ALREADY_YOURS);
+            return;
+        }
+
+        if (bid.getEndDate().getTime() <= System.currentTimeMillis()) {
+            MessageUtil.sendMessage(plugin, player, MessageKeys.BID_ENDED);
             return;
         }
 

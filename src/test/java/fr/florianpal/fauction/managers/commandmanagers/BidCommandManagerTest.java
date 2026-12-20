@@ -117,7 +117,7 @@ class BidCommandManagerTest extends FAuctionTestBase {
     void staleBidIsRejected() {
 
         when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(bid(1, SELLER, 100.0))));
-        when(bidQueries.updateBid(1, 100.0, 150.0, SECOND_BIDDER, "Second")).thenReturn(false);
+        when(bidQueries.raiseBid(eq(1), eq(100.0), eq(150.0), eq(SECOND_BIDDER), eq("Second"), org.mockito.ArgumentMatchers.anyLong())).thenReturn(false);
         BidCommandManager manager = new BidCommandManager(plugin);
 
         // BUYER's bid is based on a read of currentPrice=100, and wins the race.

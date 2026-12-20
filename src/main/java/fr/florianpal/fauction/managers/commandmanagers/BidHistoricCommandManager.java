@@ -18,7 +18,7 @@ public class BidHistoricCommandManager {
     @Getter
     private Map<UUID, List<BidHistoric>> cache = new HashMap<>();
 
-    private List<BidHistoric> sqliteCache = new ArrayList<>();
+    private final List<BidHistoric> sqliteCache;
 
     private final SQLType sqlType;
 
@@ -26,7 +26,7 @@ public class BidHistoricCommandManager {
 
     public BidHistoricCommandManager(FAuction plugin) {
         this.bidHistoricQueries = plugin.getBidHistoricQueries();
-        this.sqliteCache = bidHistoricQueries.getBidHistorics();
+        this.sqliteCache = new java.util.concurrent.CopyOnWriteArrayList<>(bidHistoricQueries.getBidHistorics());
         this.sqlType = plugin.getConfigurationManager().getDatabase().getSqlType();
         if (!sqliteCache.isEmpty()) {
             this.idMax = sqliteCache.stream().max(Comparator.comparing(BidHistoric::getId)).get().getId() + 1;
@@ -41,7 +41,11 @@ public class BidHistoricCommandManager {
         return bidHistoricQueries.getBidHistorics(sellerUuid);
     }
 
-    public void addBidHistoric(Bid bid, UUID buyerUuid, String buyerName) {
+    /**
+     * Synchronized : BidSchedule ends bids from several threads under Folia (global region, the
+     * region of the winner, or asynchronously when the winner left), and the next id must stay unique.
+     */
+    public synchronized void addBidHistoric(Bid bid, UUID buyerUuid, String buyerName) {
         if (SQLType.SQLite.equals(sqlType)) {
             sqliteCache.add(new BidHistoric(idMax, bid.getSellerUuid(), bid.getSellerName(), buyerUuid, buyerName,
                     SerializationUtil.serialize(bid.getItemStack()), bid.getStartPrice(), bid.getCurrentPrice(),
@@ -51,7 +55,7 @@ public class BidHistoricCommandManager {
         bidHistoricQueries.addBidHistoric(bid, buyerUuid, buyerName);
     }
 
-    public void deleteAll() {
+    public synchronized void deleteAll() {
         if (SQLType.SQLite.equals(sqlType)) {
             sqliteCache.clear();
         }

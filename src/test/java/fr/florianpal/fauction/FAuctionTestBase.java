@@ -95,6 +95,7 @@ public abstract class FAuctionTestBase {
         when(expireQueries.deleteExpire(anyInt())).thenReturn(true);
         when(bidQueries.addBid(any(), anyString(), any(), anyDouble(), any(), any())).thenAnswer(invocation -> nextBidId.getAndIncrement());
         when(bidQueries.updateBid(anyInt(), anyDouble(), anyDouble(), any(), anyString())).thenReturn(true);
+        when(bidQueries.raiseBid(anyInt(), anyDouble(), anyDouble(), any(), anyString(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(true);
         when(bidQueries.deleteBid(anyInt())).thenReturn(true);
     }
 

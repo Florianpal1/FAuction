@@ -76,6 +76,7 @@ fauction:
   bid_cancelled: "你取消了本次出价."
   bid_cancel_success: "你已从竞价拍卖行下架 {item}."
   bid_cancel_has_bidder: "此次竞价已有人出价, 无法再取消."
+  bid_ended: "该拍卖已结束,不再接受出价."
 
   import_sqlite_refused: "&c导入需要共享的 SQL 数据库 (MySQL, MariaDB 或 PostgreSQL): 在 SQLite 下, 关服时会从内存重写拍卖数据, 导入的数据将会丢失. 请先将 FAuction 迁移至上述数据库之一."
   import_already_running: "&c已有导入正在进行: /ah admin import status 或 /ah admin import cancel."

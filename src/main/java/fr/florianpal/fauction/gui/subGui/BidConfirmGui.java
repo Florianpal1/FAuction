@@ -31,10 +31,23 @@ public class BidConfirmGui extends AbstractGuiWithBids {
 
     private final Map<Integer, BidConfirm> confirmList = new HashMap<>();
 
+    private final double shownPrice;
+
+    private final UUID shownBidderUuid;
+
+    private final String shownBidderName;
+
     public BidConfirmGui(FAuction plugin, Player player, int page, Bid bid) {
         super(plugin, player, page, Collections.singletonList(bid), null, null, plugin.getConfigurationManager().getBidConfirmConfig());
         this.bid = bid;
         this.bidConfirmConfig = plugin.getConfigurationManager().getBidConfirmConfig();
+        // Captured once : in SQLite mode the bid is the live cache entry, raised in place by the other
+        // bidders. Reading it again at click time would charge the player an amount they were never
+        // shown ; with the price frozen here, a raise in the meantime is refused by the price guard of
+        // the database and the player refunded.
+        this.shownPrice = bid.getCurrentPrice();
+        this.shownBidderUuid = bid.getCurrentBidderUuid();
+        this.shownBidderName = bid.getCurrentBidderName();
     }
 
     public void initialize() {
@@ -67,7 +80,7 @@ public class BidConfirmGui extends AbstractGuiWithBids {
     }
 
     private double nextBidAmount() {
-        return bid.getCurrentPrice() + globalConfig.getBidMinIncrement();
+        return shownPrice + globalConfig.getBidMinIncrement();
     }
 
     private ItemStack createGuiItem(BidConfirm confirm) {
@@ -94,7 +107,7 @@ public class BidConfirmGui extends AbstractGuiWithBids {
         List<String> listDescription = new ArrayList<>();
         for (String desc : bidConfirmConfig.getDescription()) {
             desc = desc.replace("{Price}", df.format(nextBidAmount()));
-            desc = desc.replace("{CurrentBid}", df.format(confirm.getBid().getCurrentPrice()));
+            desc = desc.replace("{CurrentBid}", df.format(shownPrice));
             desc = FormatUtil.titleItemFormat(confirm.getBid().getItemStack(), "{Item}", desc);
             desc = desc.replace("{OwnerName}", confirm.getBid().getSellerName());
 
@@ -244,10 +257,28 @@ public class BidConfirmGui extends AbstractGuiWithBids {
     private void placeBid() {
 
         int bidId = this.bid.getId();
-        double previousPrice = this.bid.getCurrentPrice();
-        UUID previousBidderUuid = this.bid.getCurrentBidderUuid();
-        String previousBidderName = this.bid.getCurrentBidderName();
+        double previousPrice = shownPrice;
+        UUID previousBidderUuid = shownBidderUuid;
+        String previousBidderName = shownBidderName;
         double newPrice = nextBidAmount();
+
+        // BidsGui checks the same before opening this gui ; checked again here, the gui staying open
+        // while the permissions and the end date can change.
+        if (!player.hasPermission(BidsGui.BID_PERMISSION)) {
+            return;
+        }
+        if (bid.getSellerUuid().equals(player.getUniqueId())) {
+            MessageUtil.sendMessage(plugin, player, MessageKeys.BID_YOUR_ITEM);
+            return;
+        }
+        if (player.getUniqueId().equals(previousBidderUuid)) {
+            MessageUtil.sendMessage(plugin, player, MessageKeys.BID_ALREADY_YOURS);
+            return;
+        }
+        if (bid.getEndDate().getTime() <= System.currentTimeMillis()) {
+            MessageUtil.sendMessage(plugin, player, MessageKeys.BID_ENDED);
+            return;
+        }
 
         // Reserved on the main thread : every other click of the same tick stops here, before being
         // able to schedule a second chain on the same bid.

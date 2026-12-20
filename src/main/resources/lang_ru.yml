@@ -64,6 +64,7 @@ fauction:
   bid_cancelled: "Вы отменили свою ставку."
   bid_cancel_success: "Вы сняли {item} с аукциона ставок."
   bid_cancel_has_bidder: "На этот аукцион уже сделана ставка, его больше нельзя отменить."
+  bid_ended: "Этот аукцион завершён, ставки больше не принимаются."
 
   import_sqlite_refused: "&cИмпорт требует общей SQL базы данных (MySQL, MariaDB или PostgreSQL): в SQLite продажи перезаписываются из памяти при остановке, и импортированные данные будут потеряны. Сначала переведите FAuction на одну из них."
   import_already_running: "&cИмпорт уже выполняется: /ah admin import status или /ah admin import cancel."

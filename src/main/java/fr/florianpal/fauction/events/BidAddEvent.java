@@ -39,4 +39,11 @@ public class BidAddEvent extends Event {
     public double getStartPrice() {
         return startPrice;
     }
+
+    /**
+     * Required by Bukkit to register a listener on this event.
+     */
+    public static HandlerList getHandlerList() {
+        return HANDLER_LIST;
+    }
 }

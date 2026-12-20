@@ -1,0 +1,254 @@
+package fr.florianpal.fauction.managers.commandmanagers;
+
+import fr.florianpal.fauction.FAuctionTestBase;
+import fr.florianpal.fauction.enums.CurrencyType;
+import fr.florianpal.fauction.enums.SQLType;
+import fr.florianpal.fauction.managers.VaultIntegrationManager;
+import fr.florianpal.fauction.objects.Auction;
+import fr.florianpal.fauction.objects.Bid;
+import fr.florianpal.fauction.utils.SerializationUtil;
+import net.milkbowl.vault.economy.Economy;
+import net.milkbowl.vault.economy.EconomyResponse;
+import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.longThat;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * The money held in escrow by the bids : a bidder is debited the moment their bid is accepted, so
+ * every path that ends or rewinds a bid must either hand that money to the seller or give it back,
+ * never both and never neither.
+ */
+class BidEscrowTest extends FAuctionTestBase {
+
+    private Economy economy;
+
+    private ExpireCommandManager expireCommandManager;
+
+    @BeforeEach
+    void setUpEconomy() {
+        economy = mock(Economy.class);
+        VaultIntegrationManager vault = mock(VaultIntegrationManager.class);
+        when(vault.getEconomy()).thenReturn(economy);
+        when(plugin.getVaultIntegrationManager()).thenReturn(vault);
+        when(globalConfig.getCurrencyType()).thenReturn(CurrencyType.VAULT);
+        when(economy.depositPlayer(any(OfflinePlayer.class), anyDouble()))
+                .thenAnswer(invocation -> new EconomyResponse(invocation.getArgument(1), 0, EconomyResponse.ResponseType.SUCCESS, null));
+
+        expireCommandManager = mock(ExpireCommandManager.class);
+        when(expireCommandManager.addExpire(any())).thenReturn(true);
+        when(plugin.getExpireCommandManager()).thenReturn(expireCommandManager);
+    }
+
+    private Bid withBidder(int id) {
+        return bid(id, SELLER, 100.0, 250.0, BUYER, "Buyer", namedItem(Material.DIAMOND_SWORD, 1, "Excalibur"));
+    }
+
+    private Bid ended(int id) {
+        long now = System.currentTimeMillis();
+        return new Bid(id, SELLER, "Seller", SerializationUtil.serialize(namedItem(Material.DIAMOND, 1, "Gem")), 100.0, 100.0, null, null, now - 120_000L, now - 1_000L);
+    }
+
+    private OfflinePlayer is(UUID uuid) {
+        return argThat(player -> player != null && uuid.equals(player.getUniqueId()));
+    }
+
+    @Nested
+    @DisplayName("Placing a bid")
+    class Placing {
+
+        @Test
+        @DisplayName("A bid whose end date has passed takes no more bids, even before the schedule ends it")
+        void endedBidTakesNoMoreBids() {
+
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(ended(1))));
+            BidCommandManager manager = new BidCommandManager(plugin);
+
+            assertFalse(manager.placeBid(1, BUYER, "Buyer", 100.0, 101.0));
+            verify(bidQueries, never()).raiseBid(anyInt(), anyDouble(), anyDouble(), any(), anyString(), anyLong());
+            assertNull(manager.bidExist(1).getCurrentBidderUuid());
+        }
+
+        @Test
+        @DisplayName("The database is asked to refuse a raise on a bid that has ended")
+        void theDatabaseGuardsTheEndDate() {
+
+            when(databaseConfig.getSqlType()).thenReturn(SQLType.MySQL);
+            when(bidQueries.raiseBid(eq(1), eq(100.0), eq(101.0), eq(BUYER), eq("Buyer"), anyLong())).thenReturn(false);
+            BidCommandManager manager = new BidCommandManager(plugin);
+
+            long before = System.currentTimeMillis();
+            assertFalse(manager.placeBid(1, BUYER, "Buyer", 100.0, 101.0));
+            verify(bidQueries).raiseBid(eq(1), eq(100.0), eq(101.0), eq(BUYER), eq("Buyer"), longThat(now -> now >= before));
+        }
+
+        @Test
+        @DisplayName("An unexpected failure of the write is a refused bid, so the caller refunds the debit")
+        void anUnexpectedFailureIsARefusal() {
+
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(bid(1, SELLER, 100.0))));
+            when(bidQueries.raiseBid(anyInt(), anyDouble(), anyDouble(), any(), anyString(), anyLong())).thenThrow(new IllegalStateException("pool closed"));
+            BidCommandManager manager = new BidCommandManager(plugin);
+
+            assertFalse(manager.placeBid(1, BUYER, "Buyer", 100.0, 101.0));
+            assertNull(manager.bidExist(1).getCurrentBidderUuid());
+        }
+    }
+
+    @Nested
+    @DisplayName("Purging")
+    class Purging {
+
+        @Test
+        @DisplayName("Purging the bids gives every current bidder their escrow back")
+        void purgeRefundsTheBidders() {
+
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(withBidder(1), bid(2, SELLER, 50.0))));
+            BidCommandManager manager = new BidCommandManager(plugin);
+
+            manager.deleteAll();
+
+            assertTrue(manager.getBids().isEmpty());
+            verify(economy).depositPlayer(is(BUYER), eq(250.0));
+            verify(economy, times(1)).depositPlayer(any(OfflinePlayer.class), anyDouble());
+        }
+
+        @Test
+        @DisplayName("Purging in a shared database refunds the bidders read from it")
+        void purgeRefundsTheBiddersOfASharedDatabase() {
+
+            when(databaseConfig.getSqlType()).thenReturn(SQLType.MySQL);
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(withBidder(1))));
+            when(bidQueries.getBid(1)).thenReturn(withBidder(1));
+            BidCommandManager manager = new BidCommandManager(plugin);
+
+            manager.deleteAll();
+
+            verify(bidQueries).deleteBid(1);
+            verify(economy).depositPlayer(is(BUYER), eq(250.0));
+        }
+    }
+
+    @Nested
+    @DisplayName("Moderator cancel")
+    class ModeratorCancel {
+
+        @Test
+        @DisplayName("The item goes back to the seller first, and only then is the bidder refunded")
+        void itemFirstThenRefund() {
+
+            BidCommandManager manager = new BidCommandManager(plugin);
+
+            assertTrue(manager.returnToSeller(withBidder(1)));
+
+            InOrder order = inOrder(expireCommandManager, economy);
+            order.verify(expireCommandManager).addExpire(argThat((Auction auction) -> SELLER.equals(auction.getPlayerUUID())));
+            order.verify(economy).depositPlayer(is(BUYER), eq(250.0));
+        }
+
+        @Test
+        @DisplayName("If the item cannot reach the seller, the bidder is not refunded and keeps the lead")
+        void failedReturnNeverRefunds() {
+
+            when(expireCommandManager.addExpire(any())).thenReturn(false);
+            BidCommandManager manager = new BidCommandManager(plugin);
+
+            assertFalse(manager.returnToSeller(withBidder(1)));
+
+            verify(economy, never()).depositPlayer(any(OfflinePlayer.class), anyDouble());
+            Bid restored = manager.getBids().get(0);
+            assertEquals(BUYER, restored.getCurrentBidderUuid());
+            assertEquals(250.0, restored.getCurrentPrice());
+        }
+    }
+
+    @Nested
+    @DisplayName("Putting a bid back")
+    class Restoring {
+
+        @Test
+        @DisplayName("A bidder that cannot be re-applied on the restored row is refunded, never left without money nor bid")
+        void failedReapplyRefundsTheBidder() {
+
+            when(bidQueries.updateBid(anyInt(), anyDouble(), anyDouble(), any(), anyString())).thenReturn(false);
+            BidCommandManager manager = new BidCommandManager(plugin);
+
+            manager.restore(withBidder(1));
+
+            verify(economy).depositPlayer(is(BUYER), eq(250.0));
+            Bid restored = manager.getBids().get(0);
+            assertNull(restored.getCurrentBidderUuid());
+            assertEquals(100.0, restored.getCurrentPrice());
+        }
+
+        @Test
+        @DisplayName("A bidder that cannot be re-applied when saving at shutdown is refunded")
+        void failedReapplyOnSaveRefundsTheBidder() {
+
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(withBidder(1))));
+            when(bidQueries.updateBid(anyInt(), anyDouble(), anyDouble(), any(), anyString())).thenReturn(false);
+            BidCommandManager manager = new BidCommandManager(plugin);
+
+            manager.saveAllBidInBddFromSQLiteCache();
+
+            verify(economy).depositPlayer(is(BUYER), eq(250.0));
+        }
+
+        @Test
+        @DisplayName("A successful re-apply refunds nobody")
+        void successfulReapplyRefundsNobody() {
+
+            BidCommandManager manager = new BidCommandManager(plugin);
+
+            manager.restore(withBidder(1));
+
+            verify(economy, never()).depositPlayer(any(OfflinePlayer.class), anyDouble());
+            assertEquals(BUYER, manager.getBids().get(0).getCurrentBidderUuid());
+        }
+
+        @Test
+        @DisplayName("A bid kept in the cache only, the database having refused it, can still be finalized")
+        void cacheOnlyBidCanBeClaimed() {
+
+            when(bidQueries.addBid(any(), anyString(), any(), anyDouble(), any(), any())).thenReturn(-1);
+            BidCommandManager manager = new BidCommandManager(plugin);
+
+            manager.restore(withBidder(1));
+            int cacheId = manager.getBids().get(0).getId();
+            assertTrue(cacheId < 0);
+
+            Bid claimed = manager.claim(cacheId);
+
+            assertNotNull(claimed);
+            assertTrue(manager.getBids().isEmpty());
+            verify(bidQueries, never()).deleteBid(cacheId);
+        }
+    }
+}

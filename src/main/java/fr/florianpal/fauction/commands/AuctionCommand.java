@@ -536,7 +536,7 @@ public class AuctionCommand {
 
                 Bukkit.getPluginManager().callEvent(new BidAddEvent(playerSender, itemToSell, startPrice));
 
-                MessageUtil.sendMessage(plugin, playerSender, MessageKeys.BID_ADD_SUCCESS, "{item}", FormatUtil.titleItemFormat(itemToSell), "{price}", String.valueOf(startPrice));
+                MessageUtil.sendMessage(plugin, playerSender, MessageKeys.BID_ADD_SUCCESS, "{item}", FormatUtil.titleItemFormat(itemToSell), "{price}", df.format(startPrice));
             }, added -> {
 
                 // Same reason as above : the hash must not survive the round trip, and it is no
@@ -634,6 +634,13 @@ public class AuctionCommand {
         FAuction.newChain(playerSender).asyncFirst(() -> bidCommandManager.bidExist(bidId)).syncLast(existing -> {
 
             if (existing == null || !existing.getSellerUuid().equals(playerSender.getUniqueId())) {
+                return;
+            }
+
+            // Refused before the bid is ever claimed : claiming it only to put it back would give it a
+            // new id, and break every confirm gui opened on it by the bidders.
+            if (existing.hasBidder()) {
+                MessageUtil.sendMessage(plugin, playerSender, MessageKeys.BID_CANCEL_HAS_BIDDER);
                 return;
             }
 

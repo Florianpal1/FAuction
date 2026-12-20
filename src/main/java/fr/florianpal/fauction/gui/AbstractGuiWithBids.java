@@ -99,9 +99,11 @@ public abstract class AbstractGuiWithBids extends AbstractGui {
         if (!bids.isEmpty()) {
             int id = (this.abstractGuiWithBidsConfig.getBaseBlocks().size() * this.page) - this.abstractGuiWithBidsConfig.getBaseBlocks().size();
             for (var index : abstractGuiWithBidsConfig.getBaseBlocks().entrySet()) {
+                // Checked before the read : bids may have ended between the click on "next page" and
+                // the reload of the list, leaving this page past its end.
+                if (id >= bids.size()) break;
                 inv.setItem(index.getValue(), createGuiItem(bids.get(id)));
                 id++;
-                if (id >= (bids.size())) break;
             }
         }
         openInventory(player);

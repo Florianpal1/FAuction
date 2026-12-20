@@ -68,6 +68,8 @@ public final class TestDatabase implements AutoCloseable {
 
     public final ImportLogQueries importLogQueries;
 
+    public final BidQueries bidQueries;
+
     private TestDatabase(Mode mode) throws SQLException {
         this.mode = mode;
         this.url = "jdbc:h2:mem:fauction-" + UUID.randomUUID() + ";MODE=" + mode.h2Mode + ";DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=DATE,VALUE";
@@ -94,13 +96,14 @@ public final class TestDatabase implements AutoCloseable {
         historicQueries = new HistoricQueries(plugin);
         currencyPendingQueries = new CurrencyPendingQueries(plugin);
         importLogQueries = new ImportLogQueries(plugin);
+        bidQueries = new BidQueries(plugin);
 
         when(plugin.getAuctionQueries()).thenReturn(auctionQueries);
         when(plugin.getExpireQueries()).thenReturn(expireQueries);
         when(plugin.getHistoricQueries()).thenReturn(historicQueries);
         when(plugin.getCurrencyPendingQueries()).thenReturn(currencyPendingQueries);
 
-        for (IDatabaseTable table : new IDatabaseTable[]{auctionQueries, expireQueries, historicQueries, currencyPendingQueries, importLogQueries}) {
+        for (IDatabaseTable table : new IDatabaseTable[]{auctionQueries, expireQueries, historicQueries, currencyPendingQueries, importLogQueries, bidQueries}) {
             createTable(table.getTable());
         }
     }

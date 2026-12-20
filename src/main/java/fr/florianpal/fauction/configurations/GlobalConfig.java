@@ -137,12 +137,16 @@ public class GlobalConfig {
         checkEveryCurrency = config.getInt("currencyCheck.checkEvery", 72000);
 
         bidFeatureFlippingExpiration = config.getBoolean("bid.feature-flipping.item-expiration", true);
-        bidTime = config.getInt("bid.expiration.time", 3600);
-        bidCheckEvery = config.getInt("bid.expiration.checkEvery", 72000);
+        // A bid of zero seconds would end on the very next check, and a period of zero or less is
+        // refused by the scheduler.
+        bidTime = Math.max(1, config.getInt("bid.expiration.time", 3600));
+        bidCheckEvery = Math.max(1, config.getInt("bid.expiration.checkEvery", 72000));
         // A zero or negative increment would let a bid be raised for free (or below the previous
         // bid, creating money out of nothing on the refund), so it is floored the same way the
-        // anti-spam limits are above.
-        bidMinIncrement = Math.max(0.01, config.getDouble("bid.minIncrement", 1.0));
+        // anti-spam limits are above. NaN and the infinities go through Math.max : they fall back
+        // on the default instead.
+        double minIncrement = config.getDouble("bid.minIncrement", 1.0);
+        bidMinIncrement = Double.isFinite(minIncrement) ? Math.max(0.01, minIncrement) : 1.0;
         bidApplyDefaultPriceLimits = config.getBoolean("bid.applyDefaultPriceLimits", false);
 
         bidLimitations = new HashMap<>();

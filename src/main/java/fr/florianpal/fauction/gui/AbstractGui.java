@@ -242,6 +242,12 @@ public abstract class AbstractGui implements InventoryHolder, Listener {
         Optional<BarrierWithCategory> bidGuiBarrierOptional = abstractGuiConfig.getBidGuiBlocks().stream().filter(bidGui -> e.getRawSlot() == bidGui.getIndex()).findFirst();
         if (bidGuiBarrierOptional.isPresent()) {
 
+            // The bid house moves money : it stays behind the permission of /ah bid, whatever menu
+            // the button was put in.
+            if (!player.hasPermission(BidsGui.BID_PERMISSION)) {
+                return true;
+            }
+
             FAuction.newChain(player).asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
                 BidsGui gui = new BidsGui(plugin, player, bids, 1, bidGuiBarrierOptional.get().getCategory(), null);
                 gui.initialize();
