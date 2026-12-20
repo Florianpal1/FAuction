@@ -241,6 +241,10 @@ public class FAuction extends JavaPlugin {
         if (configurationManager.getGlobalConfig().isBidFeatureFlippingExpiration()) {
             long bidCheckEvery = configurationManager.getGlobalConfig().getBidCheckEvery();
             bidTask = foliaLib.getScheduler().runTimer(new BidSchedule(this), bidCheckEvery, bidCheckEvery);
+        } else {
+            // Nothing ends the bids then : the items and the money of their bidders stay locked
+            // until the option is turned back on. Kept possible (a maintenance), never silent.
+            getLogger().warning("bid.feature-flipping.item-expiration is false : no bid will end, their items and the money of their bidders stay locked until it is turned back on.");
         }
         if (configurationManager.getGlobalConfig().isFeatureFlippingCacheUpdate()) {
             long updateCacheEvery = configurationManager.getGlobalConfig().getUpdateCacheEvery();
@@ -307,6 +311,12 @@ public class FAuction extends JavaPlugin {
         // Before the database closes : the batch in progress is finished, nothing after it.
         if (importManager != null) {
             importManager.shutdown();
+        }
+
+        // Before the SQLite save and the close : the raises and hand-overs still in flight are settled
+        // (refunded, or put back on the market) while the database is still there to record it.
+        if (bidCommandManager != null) {
+            bidCommandManager.shutdown();
         }
 
         if (configurationManager.getDatabase().getSqlType().equals(SQLType.SQLite)) {

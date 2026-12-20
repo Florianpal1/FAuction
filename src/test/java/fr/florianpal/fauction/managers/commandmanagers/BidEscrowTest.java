@@ -123,6 +123,105 @@ class BidEscrowTest extends FAuctionTestBase {
     }
 
     @Nested
+    @DisplayName("Settling a raise")
+    class Settling {
+
+        private final UUID previous = UUID.fromString("00000000-0000-0000-0000-00000000000c");
+
+        private BidCommandManager.Raise raise(double from, double to, UUID previousBidder) {
+            return new BidCommandManager.Raise(1, BUYER, "Buyer", from, to, previousBidder, previousBidder == null ? null : "Previous");
+        }
+
+        @Test
+        @DisplayName("A placed raise refunds the previous bidder, and only them")
+        void placedRaiseRefundsThePreviousBidder() {
+
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(bid(1, SELLER, 100.0, 120.0, previous, "Previous", namedItem(Material.DIAMOND, 1, "Gem")))));
+            BidCommandManager manager = new BidCommandManager(plugin);
+            BidCommandManager.Raise raise = raise(120.0, 121.0, previous);
+
+            assertTrue(manager.registerRaise(raise));
+            assertEquals(BidCommandManager.RaiseOutcome.PLACED, manager.completeRaise(raise));
+
+            verify(economy).depositPlayer(is(previous), eq(120.0));
+            verify(economy, times(1)).depositPlayer(any(OfflinePlayer.class), anyDouble());
+        }
+
+        @Test
+        @DisplayName("A refused raise refunds the bidder, whether or not the gui is still there to react")
+        void refusedRaiseRefundsTheBidder() {
+
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(bid(1, SELLER, 100.0))));
+            when(bidQueries.raiseBid(anyInt(), anyDouble(), anyDouble(), any(), anyString(), anyLong())).thenReturn(false);
+            BidCommandManager manager = new BidCommandManager(plugin);
+            BidCommandManager.Raise raise = raise(100.0, 101.0, null);
+
+            manager.registerRaise(raise);
+            assertEquals(BidCommandManager.RaiseOutcome.REFUSED, manager.completeRaise(raise));
+
+            verify(economy).depositPlayer(is(BUYER), eq(101.0));
+        }
+
+        @Test
+        @DisplayName("A raise still in flight when the plugin stops is refunded once, and never placed afterwards")
+        void raiseInFlightAtShutdownIsRefundedOnce() {
+
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(bid(1, SELLER, 100.0))));
+            BidCommandManager manager = new BidCommandManager(plugin);
+            BidCommandManager.Raise raise = raise(100.0, 101.0, null);
+            manager.registerRaise(raise);
+
+            manager.shutdown();
+            // The chain carrying the raise runs anyway, after the shutdown.
+            assertEquals(BidCommandManager.RaiseOutcome.SETTLED_AT_SHUTDOWN, manager.completeRaise(raise));
+
+            verify(economy, times(1)).depositPlayer(is(BUYER), eq(101.0));
+            verify(bidQueries, never()).raiseBid(anyInt(), anyDouble(), anyDouble(), any(), anyString(), anyLong());
+        }
+
+        @Test
+        @DisplayName("A raise registered after the shutdown is handed back to its caller to refund")
+        void raiseAfterShutdownIsRefusedAtOnce() {
+
+            BidCommandManager manager = new BidCommandManager(plugin);
+            manager.shutdown();
+
+            assertFalse(manager.registerRaise(raise(100.0, 101.0, null)));
+            verify(economy, never()).depositPlayer(any(OfflinePlayer.class), anyDouble());
+        }
+
+        @Test
+        @DisplayName("A won bid not yet handed over when the plugin stops is put back on the market with its winner")
+        void deliveryInFlightAtShutdownIsPutBack() {
+
+            BidCommandManager manager = new BidCommandManager(plugin);
+            Bid won = withBidder(1);
+            manager.registerDelivery(won);
+
+            manager.shutdown();
+
+            assertFalse(manager.takeDelivery(won), "the hand-over must not run after the bid was put back");
+            Bid restored = manager.getBids().get(0);
+            assertEquals(BUYER, restored.getCurrentBidderUuid());
+            assertEquals(250.0, restored.getCurrentPrice());
+        }
+
+        @Test
+        @DisplayName("A hand-over that runs first keeps the bid off the market at shutdown")
+        void deliveryDoneBeforeShutdownIsNotPutBack() {
+
+            BidCommandManager manager = new BidCommandManager(plugin);
+            Bid won = withBidder(1);
+            manager.registerDelivery(won);
+
+            assertTrue(manager.takeDelivery(won));
+            manager.shutdown();
+
+            assertTrue(manager.getBids().isEmpty());
+        }
+    }
+
+    @Nested
     @DisplayName("Purging")
     class Purging {
 

@@ -140,6 +140,22 @@ class BidQueriesTest {
 
     @ParameterizedTest
     @EnumSource(TestDatabase.Mode.class)
+    @DisplayName("The transfer between Spigot and Paper reads the raw items of the bids and writes them back")
+    void rawItemsRoundTripForTheTransfer(TestDatabase.Mode mode) throws SQLException {
+        database = TestDatabase.create(mode);
+        BidQueries queries = database.bidQueries;
+        int id = insert(queries, NOW + 60_000L);
+
+        byte[] other = SerializationUtil.serialize(new ItemStack(Material.EMERALD, 7));
+        queries.updateItem(id, other);
+
+        assertEquals(1, queries.getBidsBrut().size());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(other, queries.getBidsBrut().get(id));
+        assertEquals(new ItemStack(Material.EMERALD, 7), queries.getBid(id).getItemStack());
+    }
+
+    @ParameterizedTest
+    @EnumSource(TestDatabase.Mode.class)
     @DisplayName("Purging empties the table")
     void purgeEmptiesTheTable(TestDatabase.Mode mode) throws SQLException {
         database = TestDatabase.create(mode);

@@ -1,7 +1,7 @@
 ## Project context
 
 FAuction is a Minecraft Paper plugin (auction house) built with Maven, targeting Java 21.
-Key dependencies: Paper API, ACF (aikar-commands), Hibernate + HikariCP, BoostedYaml, PlaceholderAPI, Vault, LuckPerms.
+Key dependencies: Paper API, Cloud (Incendo, annotations), FoliaLib, Hibernate + HikariCP, BoostedYaml, PlaceholderAPI, Vault, LuckPerms.
 Main packages under `fr.florianpal.fauction`: `commands`, `configurations`, `enums`, `events`, `gui`, `languages`, `managers`, `objects`, `placeholders`, `queries`, `schedules`, `utils`.
 
 ## Environment
@@ -37,3 +37,12 @@ For all structural code produced, trigger three review passes:
 ## Git (personal projects only)
 
 No commits, no pushes.
+## Code conventions
+
+- Commands: Cloud annotations (`@Command(ROOT + SPACE + X ...)`, `@Permission`, `@CommandDescription`). Each `${key}` maps to the `CommandKey` enum and the `commands:` section of `config.yml`; a new subcommand needs both, plus its permission in `plugin.yml`.
+- Threads: `FAuction.newChain()` runs on the global region, `FAuction.newChain(entity)` on the entity's region (Folia). Anything touching a player (inventory, messages) goes through `newChain(player)`, and its `syncLast` gets an `onEntityGone` callback whenever money or items are in flight: it runs if the player left, and must still settle them.
+- Money and items in flight between threads (bid raises, won bids being handed over) are registered in `BidCommandManager` so that `shutdown()` settles them when the plugin stops first.
+- Repeating tasks: `foliaLib.getScheduler().runTimer(...)`, kept as a `WrappedTask` field and cancelled in `onDisable`.
+- Config: adding keys to `config.yml` means bumping its `version` (and the expected one in `ConfigUpdateTest`). Admin-owned maps (`limitations`, `min-price`, ...) are listed in `ConfigurationManager.globalConfigUpdaterSettings()` so the updater never resets them.
+- Languages: adding a message means adding it to the four `lang_*.yml`, bumping `Lang.VERSION` and covering the migration in `LangMigrationTest`.
+- Text written by players (item names) is passed through `FormatUtil.withoutPlaceholders` before a template goes through PlaceholderAPI.

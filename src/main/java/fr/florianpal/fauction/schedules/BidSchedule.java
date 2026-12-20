@@ -84,7 +84,14 @@ public class BidSchedule implements Runnable {
         // The winner's inventory belongs to the winner's region under Folia, not to the global one
         // this schedule runs on : the hand-over goes through a chain bound to the winner. If they
         // leave before it runs, the item is parked in their expired items instead.
+        // Registered until the hand-over runs : a plugin disabled meanwhile puts the bid back on the
+        // market (see BidCommandManager#shutdown) instead of losing the item and the escrow.
+        plugin.getBidCommandManager().registerDelivery(bid);
+
         FAuction.newChain(onlineWinner).asyncFirst(() -> bid).syncLast(won -> {
+            if (!plugin.getBidCommandManager().takeDelivery(won)) {
+                return;
+            }
             if (onlineWinner.getInventory().firstEmpty() == -1) {
                 onlineWinner.getWorld().dropItem(onlineWinner.getLocation(), won.getItemStack());
             } else {
@@ -92,6 +99,9 @@ public class BidSchedule implements Runnable {
             }
             completeSale(won);
         }, won -> {
+            if (!plugin.getBidCommandManager().takeDelivery(won)) {
+                return;
+            }
             if (parkForWinner(won)) {
                 completeSale(won);
             }

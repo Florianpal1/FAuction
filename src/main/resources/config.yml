@@ -61,7 +61,7 @@ expiration:
   checkEvery: 72000 #In ticks 72000 ticks == 1 Hour
 bid:
   feature-flipping:
-    item-expiration: true
+    item-expiration: true # false stops ending the bids : their items and the escrowed money stay locked until it is true again
   expiration:
     time: 3600 #In seconds 3600 seconds == 1 Hour, separate from the classic auction duration
     checkEvery: 72000 #In ticks 72000 ticks == 1 Hour

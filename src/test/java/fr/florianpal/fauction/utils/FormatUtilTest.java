@@ -30,6 +30,32 @@ class FormatUtilTest {
     }
 
     @Test
+    @DisplayName("An item renamed after a placeholder is shown in the menus, never expanded by PlaceholderAPI")
+    void itemNameCannotCarryAPlaceholder() {
+        ItemStack item = new ItemStack(Material.DIAMOND);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName("%vault_eco_balance%");
+        item.setItemMeta(meta);
+
+        String title = FormatUtil.titleItemFormat(item, "{Item}", "Buy {Item} from %player_name%");
+
+        // The template's own placeholder is left for PlaceholderAPI, the item's is not one any more.
+        assertEquals("Buy ％vault_eco_balance％ from %player_name%", title);
+        assertEquals(1, title.chars().filter(c -> c == '%').count() / 2);
+    }
+
+    @Test
+    @DisplayName("A name without percent sign is inserted unchanged")
+    void plainItemNameIsUnchanged() {
+        ItemStack item = new ItemStack(Material.DIAMOND);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName("Excalibur");
+        item.setItemMeta(meta);
+
+        assertEquals("Buy Excalibur", FormatUtil.titleItemFormat(item, "{Item}", "Buy {Item}"));
+    }
+
+    @Test
     @DisplayName("The & colour codes are translated")
     void translatesTheAmpersandCodes() {
         assertEquals("§aHello §lworld", FormatUtil.format("&aHello &lworld"));

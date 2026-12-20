@@ -199,6 +199,30 @@ public class BidQueries implements IDatabaseTable {
         return bids;
     }
 
+    /**
+     * The serialized items by bid id, without deserializing them : read by the transfer between the
+     * Spigot and Paper formats, which by definition cannot deserialize them with the running one.
+     */
+    public Map<Integer, byte[]> getBidsBrut() {
+
+        Map<Integer, byte[]> bids = new HashMap<>();
+        try (Connection connection = databaseManager.getConnection()) {
+
+            try (PreparedStatement statement = connection.prepareStatement(GET_BIDS + this.globalConfig.getOrderBy())) {
+
+                try (ResultSet result = statement.executeQuery()) {
+
+                    while (result.next()) {
+                        bids.put(result.getInt(1), result.getBytes(4));
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            plugin.getLogger().severe(String.join("Error when get all bids. Error {} ", e.getMessage()));
+        }
+        return bids;
+    }
+
     public List<Bid> getBids(UUID sellerUuid) {
         ArrayList<Bid> bids = new ArrayList<>();
         try (Connection connection = databaseManager.getConnection()) {

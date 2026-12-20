@@ -76,7 +76,7 @@ public class AuctionConfirmGui extends AbstractGuiWithAuctions {
         if (item.getItemMeta().getDisplayName().equalsIgnoreCase("")) {
             title = title.replace("{ItemName}", item.getType().name().replace('_', ' ').toLowerCase());
         } else {
-            title = title.replace("{ItemName}", item.getItemMeta().getDisplayName());
+            title = title.replace("{ItemName}", FormatUtil.withoutPlaceholders(item.getItemMeta().getDisplayName()));
         }
         title = title.replace("{OwnerName}", auction.getPlayerName());
         title = title.replace("{Price}", df.format(auction.getPrice()));
@@ -93,7 +93,7 @@ public class AuctionConfirmGui extends AbstractGuiWithAuctions {
             if (item.getItemMeta().getDisplayName().equalsIgnoreCase("")) {
                 desc = desc.replace("{ItemName}", item.getType().name().replace('_', ' ').toLowerCase());
             } else {
-                desc = desc.replace("{ItemName}", item.getItemMeta().getDisplayName());
+                desc = desc.replace("{ItemName}", FormatUtil.withoutPlaceholders(item.getItemMeta().getDisplayName()));
             }
 
             desc = desc.replace("{OwnerName}", auction.getPlayerName());

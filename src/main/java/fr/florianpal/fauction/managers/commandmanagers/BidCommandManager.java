@@ -14,6 +14,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
@@ -33,6 +34,65 @@ public class BidCommandManager {
     // Only used to give a cache-only row (one the database refused, see restore()) an id that can
     // never collide with a real, database-assigned one, which are always positive.
     private int fallbackId = -1;
+
+    /**
+     * A raise whose bidder has been debited and whose outcome is not settled yet. Compared by
+     * identity : two raises of the same values are still two debits.
+     */
+    public static final class Raise {
+
+        private final int bidId;
+        private final UUID bidderUuid;
+        private final String bidderName;
+        private final double previousPrice;
+        private final double newPrice;
+        private final UUID previousBidderUuid;
+        private final String previousBidderName;
+
+        public Raise(int bidId, UUID bidderUuid, String bidderName, double previousPrice, double newPrice, UUID previousBidderUuid, String previousBidderName) {
+            this.bidId = bidId;
+            this.bidderUuid = bidderUuid;
+            this.bidderName = bidderName;
+            this.previousPrice = previousPrice;
+            this.newPrice = newPrice;
+            this.previousBidderUuid = previousBidderUuid;
+            this.previousBidderName = previousBidderName;
+        }
+
+        public double getNewPrice() {
+            return newPrice;
+        }
+
+        public UUID getPreviousBidderUuid() {
+            return previousBidderUuid;
+        }
+    }
+
+    public enum RaiseOutcome {
+        /**
+         * The bid was raised ; the previous bidder has been refunded.
+         */
+        PLACED,
+        /**
+         * The bid was not raised (outbid meanwhile, ended, removed) ; the bidder has been refunded.
+         */
+        REFUSED,
+        /**
+         * The plugin was disabled before the raise ran ; the bidder was refunded then.
+         */
+        SETTLED_AT_SHUTDOWN
+    }
+
+    /**
+     * The money and the items in flight between two threads. Whoever removes an entry first settles
+     * it : the chain that carries it, or {@link #shutdown()} when the plugin is disabled before that
+     * chain ever runs. Without it, a debit or a claim in flight at shutdown was simply lost.
+     */
+    private final Set<Raise> pendingRaises = ConcurrentHashMap.newKeySet();
+
+    private final Set<Bid> pendingDeliveries = ConcurrentHashMap.newKeySet();
+
+    private volatile boolean closed;
 
     public BidCommandManager(FAuction plugin) {
         this.plugin = plugin;
@@ -121,6 +181,80 @@ public class BidCommandManager {
     }
 
     /**
+     * Records a raise whose bidder has just been debited, before its outcome is computed elsewhere.
+     *
+     * @return false if the plugin is shutting down : nothing will settle the raise, the caller has to
+     * refund the debit itself.
+     */
+    public boolean registerRaise(Raise raise) {
+        pendingRaises.add(raise);
+        // Checked after the add : either shutdown() sees the raise and settles it, or this sees the
+        // shutdown and takes the raise back ; never neither.
+        if (closed && pendingRaises.remove(raise)) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Settles a registered raise : raises the bid and refunds the previous bidder, or refunds the
+     * bidder if the bid could not be raised. The money moves here, not in the gui, so it moves even
+     * if the bidder leaves or the plugin stops before the gui could react.
+     */
+    public RaiseOutcome completeRaise(Raise raise) {
+        if (!pendingRaises.remove(raise)) {
+            return RaiseOutcome.SETTLED_AT_SHUTDOWN;
+        }
+
+        if (!placeBid(raise.bidId, raise.bidderUuid, raise.bidderName, raise.previousPrice, raise.newPrice)) {
+            refund(raise.bidderUuid, raise.bidderName, raise.newPrice, "rejected raise on bid " + raise.bidId);
+            return RaiseOutcome.REFUSED;
+        }
+
+        if (raise.previousBidderUuid != null) {
+            refund(raise.previousBidderUuid, raise.previousBidderName, raise.previousPrice, "outbid on bid " + raise.bidId);
+        }
+        return RaiseOutcome.PLACED;
+    }
+
+    /**
+     * Records a claimed bid whose item is about to be handed over to its winner by another thread.
+     */
+    public void registerDelivery(Bid claimed) {
+        pendingDeliveries.add(claimed);
+        if (closed && pendingDeliveries.remove(claimed)) {
+            restore(claimed);
+        }
+    }
+
+    /**
+     * @return true if the caller is the one to deliver the bid ; false if shutdown() already put it
+     * back on the market.
+     */
+    public boolean takeDelivery(Bid claimed) {
+        return pendingDeliveries.remove(claimed);
+    }
+
+    /**
+     * Settles what is still in flight when the plugin is disabled, before the database closes : the
+     * raises not yet run are refunded, the won bids not yet handed over are put back on the market
+     * with their winner, and end again at the next start.
+     */
+    public void shutdown() {
+        closed = true;
+        for (Raise raise : new ArrayList<>(pendingRaises)) {
+            if (pendingRaises.remove(raise)) {
+                refund(raise.bidderUuid, raise.bidderName, raise.newPrice, "raise on bid " + raise.bidId + " interrupted by the shutdown");
+            }
+        }
+        for (Bid bid : new ArrayList<>(pendingDeliveries)) {
+            if (pendingDeliveries.remove(bid)) {
+                restore(bid);
+            }
+        }
+    }
+
+    /**
      * Writes the SQLite cache back to the database, at shutdown, after the table has been emptied.
      */
     public void saveAllBidInBddFromSQLiteCache() {
@@ -160,9 +294,13 @@ public class BidCommandManager {
         if (!bid.hasBidder()) {
             return;
         }
-        OfflinePlayer bidder = Bukkit.getOfflinePlayer(bid.getCurrentBidderUuid());
-        if (!CurrencyUtil.giveCurrency(plugin, bidder, plugin.getConfigurationManager().getGlobalConfig().getCurrencyType(), bid.getCurrentPrice())) {
-            plugin.getLogger().severe("Refund of " + bid.getCurrentBidderName() + " (" + bid.getCurrentPrice() + ") on bid " + bid.getId() + " failed ; manual correction required.");
+        refund(bid.getCurrentBidderUuid(), bid.getCurrentBidderName(), bid.getCurrentPrice(), "bid " + bid.getId());
+    }
+
+    private void refund(UUID uuid, String name, double amount, String context) {
+        OfflinePlayer player = Bukkit.getOfflinePlayer(uuid);
+        if (!CurrencyUtil.giveCurrency(plugin, player, plugin.getConfigurationManager().getGlobalConfig().getCurrencyType(), amount)) {
+            plugin.getLogger().severe("Refund of " + name + " (" + amount + ", " + context + ") failed ; manual correction required.");
         }
     }
 

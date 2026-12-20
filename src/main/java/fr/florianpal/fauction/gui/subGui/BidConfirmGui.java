@@ -9,6 +9,7 @@ import fr.florianpal.fauction.events.BidPlaceEvent;
 import fr.florianpal.fauction.gui.AbstractGuiWithBids;
 import fr.florianpal.fauction.languages.MessageKeys;
 import fr.florianpal.fauction.managers.ClaimManager;
+import fr.florianpal.fauction.managers.commandmanagers.BidCommandManager;
 import fr.florianpal.fauction.objects.*;
 import fr.florianpal.fauction.utils.*;
 import org.bukkit.Bukkit;
@@ -140,7 +141,7 @@ public class BidConfirmGui extends AbstractGuiWithBids {
         if (item.getItemMeta().getDisplayName().equalsIgnoreCase("")) {
             title = title.replace("{ItemName}", item.getType().name().replace('_', ' ').toLowerCase());
         } else {
-            title = title.replace("{ItemName}", item.getItemMeta().getDisplayName());
+            title = title.replace("{ItemName}", FormatUtil.withoutPlaceholders(item.getItemMeta().getDisplayName()));
         }
         title = title.replace("{OwnerName}", bid.getSellerName());
         title = title.replace("{CurrentBid}", df.format(bid.getCurrentPrice()));
@@ -158,7 +159,7 @@ public class BidConfirmGui extends AbstractGuiWithBids {
             if (item.getItemMeta().getDisplayName().equalsIgnoreCase("")) {
                 desc = desc.replace("{ItemName}", item.getType().name().replace('_', ' ').toLowerCase());
             } else {
-                desc = desc.replace("{ItemName}", item.getItemMeta().getDisplayName());
+                desc = desc.replace("{ItemName}", FormatUtil.withoutPlaceholders(item.getItemMeta().getDisplayName()));
             }
 
             desc = desc.replace("{OwnerName}", bid.getSellerName());
@@ -304,17 +305,28 @@ public class BidConfirmGui extends AbstractGuiWithBids {
             return;
         }
 
-        FAuction.newChain(player).asyncFirst(() -> bidCommandManager.placeBid(bidId, player.getUniqueId(), player.getName(), previousPrice, newPrice)).syncLast(placed -> {
+        // From here the debit is in the manager's hands : it refunds whoever has to be, whether this
+        // gui gets to react or not (bidder gone, plugin stopped).
+        BidCommandManager.Raise raise = new BidCommandManager.Raise(bidId, player.getUniqueId(), player.getName(), previousPrice, newPrice, previousBidderUuid, previousBidderName);
+        if (!bidCommandManager.registerRaise(raise)) {
+            refundRejectedBid(newPrice);
+            plugin.getClaimManager().release(ClaimType.BID, bidId, bidClaim);
+            return;
+        }
 
-            if (!Boolean.TRUE.equals(placed)) {
+        FAuction.newChain(player).asyncFirst(() -> bidCommandManager.completeRaise(raise)).syncLast(outcome -> {
+
+            if (outcome == BidCommandManager.RaiseOutcome.REFUSED) {
                 // Someone else raised the bid (or BidSchedule ended it) since this gui was opened :
-                // give the debit straight back, nothing else was ever touched.
-                refundRejectedBid(newPrice);
+                // the debit has already been given back.
                 MessageUtil.sendMessage(plugin, player, MessageKeys.BID_TOO_LOW);
                 return;
             }
+            if (outcome != BidCommandManager.RaiseOutcome.PLACED) {
+                return;
+            }
 
-            refundPreviousBidder(previousBidderUuid, previousBidderName, previousPrice, newPrice);
+            notifyPreviousBidder(previousBidderUuid, newPrice);
 
             plugin.getLogger().info("Player : " + player.getName() + " bid " + df.format(newPrice) + " on " + FormatUtil.titleItemFormat(bid.getItemStack()) + " of " + bid.getSellerName());
 
@@ -326,15 +338,13 @@ public class BidConfirmGui extends AbstractGuiWithBids {
                 BidsGui gui = new BidsGui(plugin, player, bids, 1, null, null);
                 gui.initialize();
             }).execute();
-        }, placed -> {
-            // The bidder left before the outcome could be handled : they were already debited, so
-            // the money still has to move, only the messages and the gui are skipped.
-            if (!Boolean.TRUE.equals(placed)) {
-                refundRejectedBid(newPrice);
-                return;
+        }, outcome -> {
+            // The bidder left before the outcome could be shown : the money has already moved in
+            // completeRaise, only the messages and the gui are skipped.
+            if (outcome == BidCommandManager.RaiseOutcome.PLACED) {
+                notifyPreviousBidder(previousBidderUuid, newPrice);
+                plugin.getLogger().info("Player : " + player.getName() + " bid " + df.format(newPrice) + " on " + FormatUtil.titleItemFormat(bid.getItemStack()) + " of " + bid.getSellerName() + " (left before the confirmation)");
             }
-            refundPreviousBidder(previousBidderUuid, previousBidderName, previousPrice, newPrice);
-            plugin.getLogger().info("Player : " + player.getName() + " bid " + df.format(newPrice) + " on " + FormatUtil.titleItemFormat(bid.getItemStack()) + " of " + bid.getSellerName() + " (left before the confirmation)");
         }).execute(() -> plugin.getClaimManager().release(ClaimType.BID, bidId, bidClaim));
     }
 
@@ -344,16 +354,12 @@ public class BidConfirmGui extends AbstractGuiWithBids {
         }
     }
 
-    private void refundPreviousBidder(UUID previousBidderUuid, String previousBidderName, double previousPrice, double newPrice) {
+    private void notifyPreviousBidder(UUID previousBidderUuid, double newPrice) {
         if (previousBidderUuid == null) {
             return;
         }
 
         OfflinePlayer previousBidder = Bukkit.getOfflinePlayer(previousBidderUuid);
-        if (!CurrencyUtil.giveCurrency(plugin, previousBidder, globalConfig.getCurrencyType(), previousPrice)) {
-            plugin.getLogger().severe("Refund of outbid player " + previousBidderName + " (" + df.format(previousPrice) + ") on " + FormatUtil.titleItemFormat(bid.getItemStack()) + " failed ; manual correction required.");
-        }
-
         if (previousBidder.isOnline()) {
             MessageUtil.sendMessage(plugin, previousBidder.getPlayer(), MessageKeys.OUTBID_NOTIFICATION, "{item}", FormatUtil.titleItemFormat(bid.getItemStack()), "{price}", df.format(newPrice));
         }

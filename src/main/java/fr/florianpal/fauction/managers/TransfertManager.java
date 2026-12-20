@@ -6,6 +6,8 @@ import org.bukkit.inventory.ItemStack;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 public class TransfertManager {
 
@@ -16,37 +18,35 @@ public class TransfertManager {
     }
 
     public void transfertBDD(boolean toPaper) {
+        transfert(toPaper, () -> plugin.getAuctionQueries().getAuctionsBrut(), plugin.getAuctionQueries()::updateItem);
+        transfert(toPaper, () -> plugin.getExpireQueries().getExpiresBrut(), plugin.getExpireQueries()::updateItem);
+        // The bids hold items too : left out, they could no longer be read once the server has
+        // switched between Spigot and Paper.
+        transfert(toPaper, () -> plugin.getBidQueries().getBidsBrut(), plugin.getBidQueries()::updateItem);
+    }
 
-        FAuction.newChain().asyncFirst(() -> plugin.getAuctionQueries().getAuctionsBrut()).asyncLast(auctions -> {
+    /**
+     * Rewrites every item of a table from one serialization format to the other.
+     */
+    private void transfert(boolean toPaper, Supplier<Map<Integer, byte[]>> read, BiConsumer<Integer, byte[]> write) {
+
+        FAuction.newChain().asyncFirst(read).asyncLast(items -> {
             try {
-                for (Map.Entry<Integer, byte[]> entry : auctions.entrySet()) {
-                    if (toPaper) {
-                        ItemStack item = SerializationUtil.deserializeBukkit(entry.getValue());
-                        plugin.getAuctionQueries().updateItem(entry.getKey(), SerializationUtil.serializePaper(item));
-                    } else {
-                        ItemStack item = SerializationUtil.deserializePaper(entry.getValue());
-                        plugin.getAuctionQueries().updateItem(entry.getKey(), SerializationUtil.serializeBukkit(item));
-                    }
+                for (Map.Entry<Integer, byte[]> entry : items.entrySet()) {
+                    write.accept(entry.getKey(), convert(toPaper, entry.getValue()));
                 }
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
         }).execute();
+    }
 
-        FAuction.newChain().asyncFirst(() -> plugin.getExpireQueries().getExpiresBrut()).asyncLast(expires -> {
-            try {
-                for (Map.Entry<Integer, byte[]> entry : expires.entrySet()) {
-                    if (toPaper) {
-                        ItemStack item = SerializationUtil.deserializeBukkit(entry.getValue());
-                        plugin.getExpireQueries().updateItem(entry.getKey(), SerializationUtil.serializePaper(item));
-                    } else {
-                        ItemStack item = SerializationUtil.deserializePaper(entry.getValue());
-                        plugin.getExpireQueries().updateItem(entry.getKey(), SerializationUtil.serializeBukkit(item));
-                    }
-                }
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
-        }).execute();
+    static byte[] convert(boolean toPaper, byte[] serialized) throws IOException {
+        if (toPaper) {
+            ItemStack item = SerializationUtil.deserializeBukkit(serialized);
+            return SerializationUtil.serializePaper(item);
+        }
+        ItemStack item = SerializationUtil.deserializePaper(serialized);
+        return SerializationUtil.serializeBukkit(item);
     }
 }
