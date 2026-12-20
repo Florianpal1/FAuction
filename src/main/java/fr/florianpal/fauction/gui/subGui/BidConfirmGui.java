@@ -228,7 +228,7 @@ public class BidConfirmGui extends AbstractGuiWithBids {
 
                 if (!entry.isValue()) {
                     MessageUtil.sendMessage(plugin, player, MessageKeys.BID_CANCELLED);
-                    FAuction.newChain().asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
+                    FAuction.newChain(player).asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
                         BidsGui gui = new BidsGui(plugin, player, bids, 1, null, null);
                         gui.initialize();
                     }).execute();
@@ -273,28 +273,17 @@ public class BidConfirmGui extends AbstractGuiWithBids {
             return;
         }
 
-        FAuction.newChain().asyncFirst(() -> bidCommandManager.placeBid(bidId, player.getUniqueId(), player.getName(), previousPrice, newPrice)).syncLast(placed -> {
+        FAuction.newChain(player).asyncFirst(() -> bidCommandManager.placeBid(bidId, player.getUniqueId(), player.getName(), previousPrice, newPrice)).syncLast(placed -> {
 
             if (!Boolean.TRUE.equals(placed)) {
                 // Someone else raised the bid (or BidSchedule ended it) since this gui was opened :
                 // give the debit straight back, nothing else was ever touched.
-                if (!CurrencyUtil.giveCurrency(plugin, player, globalConfig.getCurrencyType(), newPrice)) {
-                    plugin.getLogger().severe("Refund of " + player.getName() + "'s rejected bid of " + df.format(newPrice) + " on " + FormatUtil.titleItemFormat(bid.getItemStack()) + " failed ; manual correction required.");
-                }
+                refundRejectedBid(newPrice);
                 MessageUtil.sendMessage(plugin, player, MessageKeys.BID_TOO_LOW);
                 return;
             }
 
-            if (previousBidderUuid != null) {
-                OfflinePlayer previousBidder = Bukkit.getOfflinePlayer(previousBidderUuid);
-                if (!CurrencyUtil.giveCurrency(plugin, previousBidder, globalConfig.getCurrencyType(), previousPrice)) {
-                    plugin.getLogger().severe("Refund of outbid player " + previousBidderName + " (" + df.format(previousPrice) + ") on " + FormatUtil.titleItemFormat(bid.getItemStack()) + " failed ; manual correction required.");
-                }
-
-                if (previousBidder.isOnline()) {
-                    MessageUtil.sendMessage(plugin, previousBidder.getPlayer(), MessageKeys.OUTBID_NOTIFICATION, "{item}", FormatUtil.titleItemFormat(bid.getItemStack()), "{price}", df.format(newPrice));
-                }
-            }
+            refundPreviousBidder(previousBidderUuid, previousBidderName, previousPrice, newPrice);
 
             plugin.getLogger().info("Player : " + player.getName() + " bid " + df.format(newPrice) + " on " + FormatUtil.titleItemFormat(bid.getItemStack()) + " of " + bid.getSellerName());
 
@@ -302,10 +291,40 @@ public class BidConfirmGui extends AbstractGuiWithBids {
 
             MessageUtil.sendMessage(plugin, player, MessageKeys.BID_PLACED_SUCCESS, "{item}", FormatUtil.titleItemFormat(bid.getItemStack()), "{price}", df.format(newPrice));
 
-            FAuction.newChain().asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
+            FAuction.newChain(player).asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
                 BidsGui gui = new BidsGui(plugin, player, bids, 1, null, null);
                 gui.initialize();
             }).execute();
+        }, placed -> {
+            // The bidder left before the outcome could be handled : they were already debited, so
+            // the money still has to move, only the messages and the gui are skipped.
+            if (!Boolean.TRUE.equals(placed)) {
+                refundRejectedBid(newPrice);
+                return;
+            }
+            refundPreviousBidder(previousBidderUuid, previousBidderName, previousPrice, newPrice);
+            plugin.getLogger().info("Player : " + player.getName() + " bid " + df.format(newPrice) + " on " + FormatUtil.titleItemFormat(bid.getItemStack()) + " of " + bid.getSellerName() + " (left before the confirmation)");
         }).execute(() -> plugin.getClaimManager().release(ClaimType.BID, bidId, bidClaim));
+    }
+
+    private void refundRejectedBid(double newPrice) {
+        if (!CurrencyUtil.giveCurrency(plugin, player, globalConfig.getCurrencyType(), newPrice)) {
+            plugin.getLogger().severe("Refund of " + player.getName() + "'s rejected bid of " + df.format(newPrice) + " on " + FormatUtil.titleItemFormat(bid.getItemStack()) + " failed ; manual correction required.");
+        }
+    }
+
+    private void refundPreviousBidder(UUID previousBidderUuid, String previousBidderName, double previousPrice, double newPrice) {
+        if (previousBidderUuid == null) {
+            return;
+        }
+
+        OfflinePlayer previousBidder = Bukkit.getOfflinePlayer(previousBidderUuid);
+        if (!CurrencyUtil.giveCurrency(plugin, previousBidder, globalConfig.getCurrencyType(), previousPrice)) {
+            plugin.getLogger().severe("Refund of outbid player " + previousBidderName + " (" + df.format(previousPrice) + ") on " + FormatUtil.titleItemFormat(bid.getItemStack()) + " failed ; manual correction required.");
+        }
+
+        if (previousBidder.isOnline()) {
+            MessageUtil.sendMessage(plugin, previousBidder.getPlayer(), MessageKeys.OUTBID_NOTIFICATION, "{item}", FormatUtil.titleItemFormat(bid.getItemStack()), "{price}", df.format(newPrice));
+        }
     }
 }

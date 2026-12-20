@@ -6,11 +6,15 @@
 
     <groupId>fr.florianpal</groupId>
     <artifactId>fauction</artifactId>
-    <version>2.0.1</version>
+    <version>2.4.0</version>
     <properties>
         <project.build.sourceEncoding>UTF8</project.build.sourceEncoding>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
+        <!--Cloud : cloud-paper/extras follow the cloud-minecraft train, cloud-core/annotations the cloud one-->
+        <cloud.core.version>2.1.0</cloud.core.version>
+        <cloud.paper.version>2.0.1</cloud.paper.version>
+        <cloud.minecraft.version>2.0.1</cloud.minecraft.version>
     </properties>
 
     <distributionManagement>
@@ -24,7 +28,7 @@
     <build>
         <plugins>
             <plugin>
-                <version>3.14.0</version>
+                <version>3.16.0</version>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
@@ -37,7 +41,7 @@
                         <path>
                             <groupId>org.projectlombok</groupId>
                             <artifactId>lombok</artifactId>
-                            <version>1.18.44</version>
+                            <version>1.18.48</version>
                         </path>
                     </annotationProcessorPaths>
                 </configuration>
@@ -47,7 +51,7 @@
                 <!-- Resolves ${org.mockito:mockito-core:jar} used by surefire below -->
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
-                <version>3.8.1</version>
+                <version>3.11.0</version>
                 <executions>
                     <execution>
                         <goals>
@@ -60,7 +64,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.5.4</version>
+                <version>3.6.1</version>
                 <configuration>
                     <!-- Mockito as an agent, it is no longer allowed to attach itself -->
                     <argLine>-javaagent:${org.mockito:mockito-core:jar}</argLine>
@@ -70,19 +74,29 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
-                <version>3.6.0</version>
+                <version>3.6.2</version>
 
                 <configuration>
-                    <minimizeJar>true</minimizeJar>
+                    <!-- Cloud resolves its parsers, handlers and suggestions by reflection, so the
+                         minimizer prunes classes no direct call references. The breakage would only
+                         show up at runtime, on the path of one precise command. -->
+                    <minimizeJar>false</minimizeJar>
                     <dependencyReducedPomLocation>${project.build.directory}/dependency-reduced-pom.xml</dependencyReducedPomLocation>
                     <relocations>
+                        <!-- Required by Cloud when it is shaded. -->
                         <relocation>
-                            <pattern>co.aikar.commands</pattern>
-                            <shadedPattern>fr.florianpal.fauction.acf</shadedPattern>
+                            <pattern>org.incendo.cloud</pattern>
+                            <shadedPattern>fr.florianpal.fauction.cloud</shadedPattern>
                         </relocation>
                         <relocation>
                             <pattern>org.bstats</pattern>
                             <shadedPattern>fr.florianpal.fauction.bstats</shadedPattern>
+                        </relocation>
+                        <!-- Required by FoliaLib : it checks at runtime that it was relocated and
+                             warns (conflicts with other plugins bundling it) otherwise. -->
+                        <relocation>
+                            <pattern>com.tcoded.folialib</pattern>
+                            <shadedPattern>fr.florianpal.fauction.folialib</shadedPattern>
                         </relocation>
                     </relocations>
                     <artifactSet>
@@ -115,6 +129,14 @@
                             <exclude>net.md-5:bungeecord-chat:*</exclude>
                             <exclude>org.jspecify:*</exclude>
                             <exclude>com.google.errorprone:*</exclude>
+                            <!-- Compile-time annotations only : nothing of them is looked up at
+                                 runtime, and minimizeJar is no longer there to prune them. Cloud's
+                                 own runtime dependency, io.leangen.geantyref, is NOT in this list. -->
+                            <exclude>org.checkerframework:*</exclude>
+                            <exclude>org.jetbrains:*</exclude>
+                            <exclude>org.intellij:*</exclude>
+                            <exclude>org.immutables:*</exclude>
+                            <exclude>org.apiguardian:*</exclude>
                         </excludes>
                     </artifactSet>
                 </configuration>
@@ -137,10 +159,10 @@
             <id>papermc</id>
             <url>https://repo.papermc.io/repository/maven-public/</url>
         </repository>
-        <!--Aikar Repo-->
+        <!--TCoded Repo, needed by FoliaLib-->
         <repository>
-            <id>aikar</id>
-            <url>https://repo.aikar.co/content/groups/aikar/</url>
+            <id>tcoded</id>
+            <url>https://repo.tcoded.com/releases</url>
         </repository>
         <!--Vault Repo-->
         <repository>
@@ -171,7 +193,7 @@
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
-            <version>1.18.44</version>
+            <version>1.18.48</version>
             <scope>provided</scope>
         </dependency>
 
@@ -182,45 +204,55 @@
             <version>1.0.8</version>
             <scope>compile</scope>
         </dependency>
-        <!--ACF-->
+        <!--Cloud (command framework) - pinned, Folia-capable-->
         <dependency>
-            <groupId>co.aikar</groupId>
-            <artifactId>acf-paper</artifactId>
-            <version>0.5.1-SNAPSHOT</version>
+            <groupId>org.incendo</groupId>
+            <artifactId>cloud-paper</artifactId>
+            <version>${cloud.paper.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.incendo</groupId>
+            <artifactId>cloud-annotations</artifactId>
+            <version>${cloud.core.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.incendo</groupId>
+            <artifactId>cloud-minecraft-extras</artifactId>
+            <version>${cloud.minecraft.version}</version>
         </dependency>
 
         <dependency>
             <groupId>me.clip</groupId>
             <artifactId>placeholderapi</artifactId>
-            <version>2.12.2</version>
+            <version>2.12.3</version>
             <scope>provided</scope>
         </dependency>
         <!--Hibernate Core-->
         <dependency>
             <groupId>org.hibernate.orm</groupId>
             <artifactId>hibernate-core</artifactId>
-            <version>7.3.1.Final</version>
+            <version>7.4.18.Final</version>
             <scope>provided</scope>
         </dependency>
         <!--Hibernate HikariCP-->
         <dependency>
             <groupId>org.hibernate.orm</groupId>
             <artifactId>hibernate-hikaricp</artifactId>
-            <version>7.3.1.Final</version>
+            <version>7.4.18.Final</version>
             <scope>provided</scope>
         </dependency>
         <!--HikariCP-->
         <dependency>
             <groupId>com.zaxxer</groupId>
             <artifactId>HikariCP</artifactId>
-            <version>7.0.2</version>
+            <version>7.1.0</version>
             <scope>compile</scope>
         </dependency>
-        <!--TaskChain-->
+        <!--FoliaLib : Paper/Folia-aware scheduling, replaces TaskChain-->
         <dependency>
-            <groupId>co.aikar</groupId>
-            <artifactId>taskchain-bukkit</artifactId>
-            <version>3.7.2</version>
+            <groupId>com.tcoded</groupId>
+            <artifactId>FoliaLib</artifactId>
+            <version>0.5.2</version>
         </dependency>
         <!--Vault-->
         <dependency>
@@ -240,46 +272,53 @@
         <dependency>
             <groupId>org.bstats</groupId>
             <artifactId>bstats-bukkit</artifactId>
-            <version>3.1.0</version>
+            <version>3.2.1</version>
             <scope>compile</scope>
         </dependency>
         <!--Maven Shade-->
         <dependency>
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-shade-plugin</artifactId>
-            <version>3.6.1</version>
+            <version>3.6.2</version>
         </dependency>
         <!--Boosted Yaml-->
         <dependency>
             <groupId>dev.dejvokep</groupId>
             <artifactId>boosted-yaml</artifactId>
-            <version>1.3.7</version>
+            <version>1.3.8</version>
         </dependency>
         <!--MLang-->
         <dependency>
             <groupId>me.seetch</groupId>
             <artifactId>mlang</artifactId>
-            <version>1.0.1</version>
+            <version>1.1.0</version>
         </dependency>
         <!--JUnit-->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>5.11.4</version>
+            <version>6.1.3</version>
             <scope>test</scope>
         </dependency>
         <!--MockBukkit-->
         <dependency>
             <groupId>org.mockbukkit.mockbukkit</groupId>
             <artifactId>mockbukkit-v1.21</artifactId>
-            <version>4.110.0</version>
+            <version>4.116.3</version>
             <scope>test</scope>
         </dependency>
         <!--Mockito-->
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
-            <version>5.14.2</version>
+            <version>5.25.0</version>
+            <scope>test</scope>
+        </dependency>
+        <!--H2 : a real database for the import tests, in MySQL and PostgreSQL compatibility modes-->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.5.252</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

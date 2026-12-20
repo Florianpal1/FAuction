@@ -234,7 +234,7 @@ public class AuctionConfirmGui extends AbstractGuiWithAuctions {
                 Confirm confirm = confirmList.get(e.getRawSlot());
                 if (!confirm.isValue()) {
                     MessageUtil.sendMessage(plugin, player, MessageKeys.BUY_AUCTION_CANCELLED);
-                    FAuction.newChain().asyncFirst(auctionCommandManager::getAuctions).syncLast(auctions -> {
+                    FAuction.newChain(player).asyncFirst(auctionCommandManager::getAuctions).syncLast(auctions -> {
                         AuctionsGui gui = new AuctionsGui(plugin, player, auctions, 1, null, null);
                         gui.initialize();
                     }).execute();
@@ -257,7 +257,7 @@ public class AuctionConfirmGui extends AbstractGuiWithAuctions {
                     return;
                 }
 
-                FAuction.newChain().asyncFirst(() -> auctionCommandManager.claim(auctionId)).syncLast(auctionGood -> {
+                FAuction.newChain(player).asyncFirst(() -> auctionCommandManager.claim(auctionId)).syncLast(auctionGood -> {
 
                     // The row is already gone : the item cannot be handed over twice from here.
                     if (auctionGood == null) {
@@ -308,10 +308,19 @@ public class AuctionConfirmGui extends AbstractGuiWithAuctions {
 
                     plugin.getLogger().info("Player : " + player.getName() + " buy " + auctionGood.getItemStack().getItemMeta().getDisplayName() + " at " + auctionGood.getPlayerName());
 
-                    FAuction.newChain().asyncFirst(auctionCommandManager::getAuctions).syncLast(auctions -> {
+                    FAuction.newChain(player).asyncFirst(auctionCommandManager::getAuctions).syncLast(auctions -> {
                         AuctionsGui gui = new AuctionsGui(plugin, player, auctions, 1, null, null);
                         gui.initialize();
                     }).execute();
+                }, a -> {
+                    // The buyer left before being charged and handed the item : the row is already
+                    // gone, so put the auction back on sale rather than destroying the item. Nothing
+                    // was taken from the buyer, the sale simply never happened.
+                    if (a == null) {
+                        return;
+                    }
+                    plugin.getLogger().severe("Auction " + a.getId() + " of " + a.getPlayerName() + " was claimed by buyer " + player.getName() + ", who left before the sale could be completed ; put back on the market instead of being lost.");
+                    auctionCommandManager.restore(a);
                 }).execute(() -> plugin.getClaimManager().release(ClaimType.AUCTION, auctionId, auctionClaim));
                 break;
             }

@@ -40,7 +40,7 @@ public class BidsGui extends AbstractGuiWithBids {
 
     @Override
     protected void previousAction() {
-        FAuction.newChain().asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
+        FAuction.newChain(player).asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
             BidsGui gui = new BidsGui(plugin, player, bids, this.page - 1, category, sort);
             gui.initialize();
         }).execute();
@@ -48,7 +48,7 @@ public class BidsGui extends AbstractGuiWithBids {
 
     @Override
     protected void nextAction() {
-        FAuction.newChain().asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
+        FAuction.newChain(player).asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
             BidsGui gui = new BidsGui(plugin, player, bids, this.page + 1, category, sort);
             gui.initialize();
         }).execute();
@@ -56,7 +56,7 @@ public class BidsGui extends AbstractGuiWithBids {
 
     @Override
     protected void categoryAction(Category nextCategory) {
-        FAuction.newChain().asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
+        FAuction.newChain(player).asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
             BidsGui gui = new BidsGui(plugin, player, bids, 1, nextCategory, sort);
             gui.initialize();
         }).execute();
@@ -64,7 +64,7 @@ public class BidsGui extends AbstractGuiWithBids {
 
     @Override
     protected void sortingAction(Sort nextSort) {
-        FAuction.newChain().asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
+        FAuction.newChain(player).asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
             BidsGui gui = new BidsGui(plugin, player, bids, 1, category, nextSort);
             gui.initialize();
         }).execute();
@@ -122,7 +122,7 @@ public class BidsGui extends AbstractGuiWithBids {
             return;
         }
 
-        FAuction.newChain().asyncFirst(() -> bidCommandManager.claim(bidId)).syncLast(b -> {
+        FAuction.newChain(player).asyncFirst(() -> bidCommandManager.claim(bidId)).syncLast(b -> {
 
             if (b == null) {
                 return;
@@ -175,10 +175,18 @@ public class BidsGui extends AbstractGuiWithBids {
 
             player.closeInventory();
 
-            FAuction.newChain().asyncFirst(bidCommandManager::getBids).syncLast(bidsNew -> {
+            FAuction.newChain(player).asyncFirst(bidCommandManager::getBids).syncLast(bidsNew -> {
                 BidsGui gui = new BidsGui(plugin, player, bidsNew, 1, category, sort);
                 gui.initialize();
             }).execute();
+        }, b -> {
+            // The player left before the cancellation could be carried out : nothing was moved yet
+            // (no refund, no item handed over), so the bid simply goes back on the market.
+            if (b == null) {
+                return;
+            }
+            plugin.getLogger().severe("Bid " + b.getId() + " of " + b.getSellerName() + " was claimed for cancellation by " + player.getName() + ", who left before it could be carried out ; put back on the market instead of being lost.");
+            bidCommandManager.restore(b);
         }).execute(() -> plugin.getClaimManager().release(ClaimType.BID, bidId, bidClaim));
     }
 

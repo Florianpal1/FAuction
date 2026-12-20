@@ -11,6 +11,7 @@ import fr.florianpal.fauction.utils.SerializationUtil;
 import fr.florianpal.fauction.languages.MessageKeys;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -61,20 +62,53 @@ public class BidSchedule implements Runnable {
      */
     private void finalizeWithWinner(Bid bid) {
 
-        OfflinePlayer seller = Bukkit.getOfflinePlayer(bid.getSellerUuid());
-        OfflinePlayer winner = Bukkit.getOfflinePlayer(bid.getCurrentBidderUuid());
+        Player onlineWinner = Bukkit.getPlayer(bid.getCurrentBidderUuid());
 
-        if (winner.isOnline()) {
-            if (winner.getPlayer().getInventory().firstEmpty() == -1) {
-                winner.getPlayer().getWorld().dropItem(winner.getPlayer().getLocation(), bid.getItemStack());
-            } else {
-                winner.getPlayer().getInventory().addItem(bid.getItemStack());
+        if (onlineWinner == null) {
+            if (parkForWinner(bid)) {
+                completeSale(bid);
             }
-        } else if (!plugin.getExpireCommandManager().addExpire(new Auction(0, winner.getUniqueId(), bid.getCurrentBidderName(), bid.getCurrentPrice(), SerializationUtil.serialize(bid.getItemStack()), bid.getEndDate().getTime()))) {
-            plugin.getLogger().severe("Item of the bid won by " + bid.getCurrentBidderName() + " could not be moved to the expired items ; bid put back on the market instead of being lost, seller not paid yet.");
-            plugin.getBidCommandManager().restore(bid);
             return;
         }
+
+        // The winner's inventory belongs to the winner's region under Folia, not to the global one
+        // this schedule runs on : the hand-over goes through a chain bound to the winner. If they
+        // leave before it runs, the item is parked in their expired items instead.
+        FAuction.newChain(onlineWinner).asyncFirst(() -> bid).syncLast(won -> {
+            if (onlineWinner.getInventory().firstEmpty() == -1) {
+                onlineWinner.getWorld().dropItem(onlineWinner.getLocation(), won.getItemStack());
+            } else {
+                onlineWinner.getInventory().addItem(won.getItemStack());
+            }
+            completeSale(won);
+        }, won -> {
+            if (parkForWinner(won)) {
+                completeSale(won);
+            }
+        }).execute();
+    }
+
+    /**
+     * Parks the item of a won bid in the winner's expired items. On failure the bid is put back on
+     * the market, its end date unchanged, so the next tick retries the very same finalization.
+     */
+    private boolean parkForWinner(Bid bid) {
+        if (plugin.getExpireCommandManager().addExpire(new Auction(0, bid.getCurrentBidderUuid(), bid.getCurrentBidderName(), bid.getCurrentPrice(), SerializationUtil.serialize(bid.getItemStack()), bid.getEndDate().getTime()))) {
+            return true;
+        }
+        plugin.getLogger().severe("Item of the bid won by " + bid.getCurrentBidderName() + " could not be moved to the expired items ; bid put back on the market instead of being lost, seller not paid yet.");
+        plugin.getBidCommandManager().restore(bid);
+        return false;
+    }
+
+    /**
+     * Runs once the item is confirmed delivered (or parked) : pays the seller, records the sale and
+     * notifies both sides.
+     */
+    private void completeSale(Bid bid) {
+
+        OfflinePlayer seller = Bukkit.getOfflinePlayer(bid.getSellerUuid());
+        OfflinePlayer winner = Bukkit.getOfflinePlayer(bid.getCurrentBidderUuid());
 
         if (!CurrencyUtil.giveCurrency(plugin, seller, plugin.getConfigurationManager().getGlobalConfig().getCurrencyType(), bid.getCurrentPrice())) {
             // The item is already gone at this point (delivered or parked for the winner) ; there is
@@ -92,7 +126,14 @@ public class BidSchedule implements Runnable {
             MessageUtil.sendMessage(plugin, winner.getPlayer(), MessageKeys.BID_WON, "{item}", FormatUtil.titleItemFormat(bid.getItemStack()), "{price}", String.valueOf(bid.getCurrentPrice()));
         }
 
-        Bukkit.getPluginManager().callEvent(new BidWonEvent(winner, bid));
+        // completeSale() may run asynchronously (winner gone before the hand-over), where a
+        // synchronous event cannot be fired.
+        BidWonEvent event = new BidWonEvent(winner, bid);
+        if (Bukkit.isPrimaryThread()) {
+            Bukkit.getPluginManager().callEvent(event);
+        } else {
+            FAuction.getFoliaLib().getScheduler().runNextTick(task -> Bukkit.getPluginManager().callEvent(event));
+        }
     }
 
     /**

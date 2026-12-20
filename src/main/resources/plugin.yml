@@ -1,8 +1,9 @@
 name: FAuction
 main: fr.florianpal.fauction.FAuction
 author: florianpal
-version: 2.0.1
+version: 2.4.0
 api-version: 1.13
+folia-supported: true
 softdepend: [Vault]
 permissions:
   fauction.user:
@@ -50,6 +51,7 @@ permissions:
       fauction.admin.purge.bid: true
       fauction.admin.transfertBddToPaper: true
       fauction.admin.migrate: true
+      fauction.admin.import: true
   fauction.admin.reload:
     description: Reload the configuration
     default: op
@@ -73,4 +75,7 @@ permissions:
     default: op
   fauction.admin.migrate:
     description: Run the migration of a given version
+    default: op
+  fauction.admin.import:
+    description: Import the data of another auction house plugin (list, run, status, cancel)
     default: op

@@ -27,11 +27,13 @@
 - [Permissions](#permissions)
 - [Configuration](#configuration)
   - [Main Configuration](#main-configuration-configyml)
+  - [Command names and aliases](#command-names-and-aliases)
   - [Database](#database-databaseyml)
   - [Categories](#categories-categoriesyml)
   - [Sorting](#sorting-sortyml)
   - [GUI Customization](#gui-customization)
   - [Languages](#languages)
+- [Importing data from another plugin](#importing-data-from-another-plugin)
 - [Integrations](#integrations)
   - [Vault](#vault)
   - [PlaceholderAPI](#placeholderapi)
@@ -75,7 +77,7 @@
 
 | Requirement   | Version       |
 |---------------|---------------|
-| Minecraft     | 1.13+         |
+| Minecraft     | 1.16.5+       |
 | Server        | [Paper](https://papermc.io/) (or forks) |
 | Java          | 21 or newer   |
 
@@ -101,7 +103,9 @@
 
 ## Commands
 
-All commands use the `/ah` alias (or `/hdv`).
+All commands use the `/ah` alias (or `/hdv`). Every name below is a default: the `commands:` section
+of `config.yml` renames them and gives them as many aliases as you want — see
+[Command names and aliases](#command-names-and-aliases).
 
 ### Player Commands
 
@@ -112,7 +116,7 @@ All commands use the `/ah` alias (or `/hdv`).
 | `/ah sell <price>`     | Sell the item in your main hand at the given price   |
 | `/ah search <material>`| Search auctions by item material (e.g. `DIAMOND_SWORD`) |
 | `/ah expire`           | View and collect your expired items                  |
-| `/ah help`             | Show the command help menu                           |
+| `/ah help [query]`     | Show the command help menu, optionally for one command |
 
 ### Admin Commands
 
@@ -125,7 +129,8 @@ All commands use the `/ah` alias (or `/hdv`).
 | `/ah admin purge historic`      | Purge all transaction history            |
 | `/ah admin transfertToPaper`    | Migrate database items to Paper serialization |
 | `/ah admin transfertToBukkit`   | Migrate database items to Bukkit serialization |
-| `/ah admin migrate <version>`   | Run data migration for a specific version |
+| `/ah admin migrate <version>`   | Run data migration for a specific version (tab-completes the versions it knows) |
+| `/ah admin import list\|run\|status\|cancel` | Import the data of another auction house plugin, see [Importing data](#importing-data-from-another-plugin) |
 
 ---
 
@@ -135,11 +140,11 @@ All commands use the `/ah` alias (or `/hdv`).
 
 | Permission         | Description                  | Default |
 |--------------------|------------------------------|---------|
-| `fauction.user`    | Parent — grants all children | `op`    |
-| `fauction.list`    | Open the auction GUI         | `op`    |
-| `fauction.sell`    | Sell items on the auction    | `op`    |
-| `fauction.expire`  | View expired items           | `op`    |
-| `fauction.search`  | Search auctions by material  | `op`    |
+| `fauction.user`    | Parent — grants all children | `true`  |
+| `fauction.list`    | Open the auction GUI         | `true`  |
+| `fauction.sell`    | Sell items on the auction    | `true`  |
+| `fauction.expire`  | View expired items           | `true`  |
+| `fauction.search`  | Search auctions by material  | `true`  |
 | `fauction.bypass.spam` | Ignore the anti-spam protection | `op` |
 
 ### Moderator Permissions
@@ -160,6 +165,7 @@ All commands use the `/ah` alias (or `/hdv`).
 | `fauction.admin.purge.hictoric`     | Purge transaction history            | `op`    |
 | `fauction.admin.transfertBddToPaper`| Migrate DB serialization format      | `op`    |
 | `fauction.admin.migrate`            | Run version migrations               | `op`    |
+| `fauction.admin.import`             | Import the data of another plugin    | `op`    |
 
 ---
 
@@ -175,18 +181,30 @@ currencyUse: VAULT                 # VAULT, EXPERIENCE, or LEVEL
 
 defaultGui: AUCTION                # Default GUI: AUCTION, EXPIRE, HISTORIC, PLAYER, or MENU:<name>
 
+commands:                          # Names and aliases of the commands, see below
+  root: ["ah", "hdv"]
+  list: ["list"]
+  search: ["search"]
+  sell: ["sell"]
+  expire: ["expire"]
+  help: ["help"]
+  admin: ["admin"]
+
 feature-flipping:
   item-expiration: true            # Enable automatic auction expiration
   cache-update: true               # Enable periodic cache refresh
   money-format: false              # Format currency values with decimal pattern
   duplication-hashcode-control: false  # Extra duplication prevention
 
+update-checker:
+  enabled: true                    # Warn the console at startup and on reload when a newer release is published on GitHub
+
 expiration:
   time: 3600                       # Expiration time in seconds (default: 1 hour)
   checkEvery: 72000                # Check interval in ticks (default: 1 hour)
 
 currencyCheck:                     # Delivery of the payments owed to offline sellers
-  time: 3600                       # In seconds (default: 1 hour)
+  time: 3600                       # In seconds — reserved, currently unused
   checkEvery: 72000                # Check interval in ticks (default: 1 hour)
 
 cacheUpdate: 72000                 # Cache refresh interval in ticks (default: 1 hour)
@@ -224,6 +242,31 @@ anti-spam:                         # One budget per action type: "burst" actions
     burst: 4
     perSecond: 2
 ```
+
+### Command names and aliases
+
+The `commands:` section of `config.yml` decides the name each command answers to. The **first value
+of a list is the main name** — the one `/ah help` and the error messages show — and the next ones are
+aliases:
+
+```yaml
+commands:
+  root: ["marche", "ah", "hdv"]    # /marche, /ah and /hdv all open the auction house
+  sell: ["vendre", "sell"]         # /marche vendre 10 and /marche sell 10 both sell
+  admin: ["gestion"]               # /marche gestion reload
+```
+
+- **Permissions never move.** Renaming `sell` into `vendre` keeps `fauction.sell`: your LuckPerms
+  setup is untouched.
+- **A change takes effect on the next server start.** The server only takes the commands a plugin
+  registers while it is starting, so `/ah admin reload` re-reads the file and tells you a restart is
+  needed — it cannot rename a command that is already registered.
+- **A name is one word**, without any of `| < > [ ] { } : / \ $ " '`, and is lowercased.
+- **A mistake is never fatal.** An unusable name is ignored, and two subcommands claiming the same
+  name send the whole section back to the defaults. Either way the plugin starts and the console says
+  exactly what was refused.
+- Leaving the section out, or leaving a key out, keeps the historical names.
+- If another plugin already owns the name you chose, `/fauction:<name>` always reaches FAuction.
 
 ### Database (`database.yml`)
 
@@ -350,6 +393,25 @@ FAuction ships with four language files:
 
 Set the active language in `config.yml` with the `lang` key. You can create additional translation files following the same naming pattern (`lang_<code>.yml`).
 
+Language files are versioned and updated automatically, like the other configuration files: new keys are
+added, obsolete ones are removed, and any text you have edited is kept. The `version` key at the top is
+managed by the plugin — leave it alone. The first time a file from an older version is updated, a
+`lang_<code>.yml.bak` copy is left next to it.
+
+A language the plugin does not ship is supported: none of your keys are removed, and the keys you have
+not translated fall back to the English texts.
+
+---
+
+## Importing data from another plugin
+
+`/ah admin import` brings the data of another auction house plugin into FAuction: items on sale, items waiting to be collected, sales history and money owed to players. Every row is validated, written in transactional batches and recorded, so an import can be run again (after a crash, a cancellation or a fix) without duplicating anything; `--dry-run` shows what would be imported first.
+
+- **Requires MySQL, MariaDB or PostgreSQL**: the import is refused in SQLite mode.
+- Modules included: **Auction-House** (ElaineQheart) and **NexusAuctionHouse**. Other plugins can provide their own through the [Importer API](https://github.com/Florianpal1/FAuction/wiki/Importer-API).
+
+Step-by-step procedure, options and what each module imports: [wiki → Importing Data](https://github.com/Florianpal1/FAuction/wiki/Importing-Data).
+
 ---
 
 ## Integrations
@@ -397,6 +459,8 @@ Listen to these events using the standard Bukkit event system:
 | `ExpireRemoveEvent`        | A player collects an expired item          | Expired item details          |
 | `CacheReloadEvent`         | The auction cache is refreshed             | Updated auction list          |
 | `CacheHistoricReloadEvent` | The history cache is refreshed             | Updated history list          |
+| `ImportStartEvent`         | An import is about to start (cancellable)  | Module id, types, dry run     |
+| `ImportFinishEvent`        | An import finished (usually async)         | `ImportReport`                |
 
 **Example listener:**
 

@@ -8,7 +8,6 @@ import fr.florianpal.fauction.gui.subGui.*;
 import fr.florianpal.fauction.managers.SpamManager;
 import fr.florianpal.fauction.managers.commandmanagers.AuctionCommandManager;
 import fr.florianpal.fauction.managers.commandmanagers.BidCommandManager;
-import fr.florianpal.fauction.managers.commandmanagers.CommandManager;
 import fr.florianpal.fauction.managers.commandmanagers.ExpireCommandManager;
 import fr.florianpal.fauction.managers.commandmanagers.HistoricCommandManager;
 import fr.florianpal.fauction.objects.Barrier;
@@ -51,8 +50,6 @@ public abstract class AbstractGui implements InventoryHolder, Listener {
 
     protected final GlobalConfig globalConfig;
 
-    protected final CommandManager commandManager;
-
     protected final AuctionCommandManager auctionCommandManager;
 
     protected final ExpireCommandManager expireCommandManager;
@@ -76,7 +73,6 @@ public abstract class AbstractGui implements InventoryHolder, Listener {
         this.plugin = plugin;
         this.player = player;
         this.page = page;
-        this.commandManager = plugin.getCommandManager();
         this.inv = null;
         this.globalConfig = plugin.getConfigurationManager().getGlobalConfig();
         this.auctionCommandManager = plugin.getAuctionCommandManager();
@@ -226,7 +222,7 @@ public abstract class AbstractGui implements InventoryHolder, Listener {
         Optional<BarrierWithCategory> auctionGuiBarrierOptional = abstractGuiConfig.getAuctionGuiBlocks().stream().filter(auctionGui -> e.getRawSlot() == auctionGui.getIndex()).findFirst();
         if (auctionGuiBarrierOptional.isPresent()) {
 
-            FAuction.newChain().asyncFirst(auctionCommandManager::getAuctions).syncLast(auctions -> {
+            FAuction.newChain(player).asyncFirst(auctionCommandManager::getAuctions).syncLast(auctions -> {
                 AuctionsGui gui = new AuctionsGui(plugin, player, auctions, 1, auctionGuiBarrierOptional.get().getCategory(), null);
                 gui.initialize();
             }).execute();
@@ -236,7 +232,7 @@ public abstract class AbstractGui implements InventoryHolder, Listener {
         Optional<BarrierWithCategory> expireGuiBarrierOptional = abstractGuiConfig.getExpireBlocks().stream().filter(expire -> e.getRawSlot() == expire.getIndex()).findFirst();
         if (expireGuiBarrierOptional.isPresent()) {
 
-            FAuction.newChain().asyncFirst(() -> expireCommandManager.getExpires(player.getUniqueId())).syncLast(auctions -> {
+            FAuction.newChain(player).asyncFirst(() -> expireCommandManager.getExpires(player.getUniqueId())).syncLast(auctions -> {
                 ExpireGui gui = new ExpireGui(plugin, player, auctions, 1, expireGuiBarrierOptional.get().getCategory(), null);
                 gui.initialize();
             }).execute();
@@ -246,7 +242,7 @@ public abstract class AbstractGui implements InventoryHolder, Listener {
         Optional<BarrierWithCategory> bidGuiBarrierOptional = abstractGuiConfig.getBidGuiBlocks().stream().filter(bidGui -> e.getRawSlot() == bidGui.getIndex()).findFirst();
         if (bidGuiBarrierOptional.isPresent()) {
 
-            FAuction.newChain().asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
+            FAuction.newChain(player).asyncFirst(bidCommandManager::getBids).syncLast(bids -> {
                 BidsGui gui = new BidsGui(plugin, player, bids, 1, bidGuiBarrierOptional.get().getCategory(), null);
                 gui.initialize();
             }).execute();
@@ -270,7 +266,7 @@ public abstract class AbstractGui implements InventoryHolder, Listener {
         Optional<BarrierWithCategory> playerGuiBarrierOptional = abstractGuiConfig.getPlayerBlocks().stream().filter(p -> e.getRawSlot() == p.getIndex()).findFirst();
         if (playerGuiBarrierOptional.isPresent()) {
 
-            FAuction.newChain().asyncFirst(() ->  auctionCommandManager.getAuctions(player.getUniqueId())).syncLast(auctions -> {
+            FAuction.newChain(player).asyncFirst(() ->  auctionCommandManager.getAuctions(player.getUniqueId())).syncLast(auctions -> {
                 PlayerViewGui gui = new PlayerViewGui(plugin, player, auctions, 1, playerGuiBarrierOptional.get().getCategory(), null);
                 gui.initialize();
             }).execute();
@@ -280,7 +276,7 @@ public abstract class AbstractGui implements InventoryHolder, Listener {
         Optional<BarrierWithCategory> historicGuiBarrierOptional = abstractGuiConfig.getHistoricBlocks().stream().filter(p -> e.getRawSlot() == p.getIndex()).findFirst();
         if (historicGuiBarrierOptional.isPresent()) {
 
-            FAuction.newChain().asyncFirst(() -> historicCommandManager.getHistorics(player.getUniqueId())).syncLast(historics -> {
+            FAuction.newChain(player).asyncFirst(() -> historicCommandManager.getHistorics(player.getUniqueId())).syncLast(historics -> {
                 HistoricGui gui = new HistoricGui(plugin, player, ListUtil.historicToAuction(historics), 1, historicGuiBarrierOptional.get().getCategory(), null);
                 gui.initialize();
             }).execute();

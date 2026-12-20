@@ -2,12 +2,14 @@ package fr.florianpal.fauction.managers;
 
 import dev.dejvokep.boostedyaml.YamlDocument;
 import dev.dejvokep.boostedyaml.dvs.versioning.BasicVersioning;
+import dev.dejvokep.boostedyaml.route.Route;
 import dev.dejvokep.boostedyaml.settings.dumper.DumperSettings;
 import dev.dejvokep.boostedyaml.settings.general.GeneralSettings;
 import dev.dejvokep.boostedyaml.settings.loader.LoaderSettings;
 import dev.dejvokep.boostedyaml.settings.updater.UpdaterSettings;
 import fr.florianpal.fauction.FAuction;
 import fr.florianpal.fauction.configurations.CategoriesConfig;
+import fr.florianpal.fauction.configurations.CommandsConfig;
 import fr.florianpal.fauction.configurations.DatabaseConfig;
 import fr.florianpal.fauction.configurations.GlobalConfig;
 import fr.florianpal.fauction.configurations.SortConfig;
@@ -17,8 +19,33 @@ import lombok.Getter;
 import java.io.File;
 import java.io.IOException;
 import java.util.Objects;
+import java.util.Set;
 
 public class ConfigurationManager {
+
+    /**
+     * The sections of config.yml whose keys are the administrator's own (ranks, materials, source
+     * currencies) : left as they are by an update, or a version bump would drop every key the
+     * shipped file does not happen to list.
+     */
+    static final Set<String> GLOBAL_CONFIG_USER_MAPS = Set.of(
+            "limitations",
+            "min-price",
+            "max-price",
+            "bid.limitations",
+            "import.currency-map"
+    );
+
+    /**
+     * The updater settings of config.yml. Public so the tests update against the very same ones.
+     */
+    public static UpdaterSettings globalConfigUpdaterSettings() {
+        UpdaterSettings.Builder builder = UpdaterSettings.builder()
+                .setVersioning(new BasicVersioning("version"))
+                .setOptionSorting(UpdaterSettings.DEFAULT_OPTION_SORTING);
+        GLOBAL_CONFIG_USER_MAPS.forEach(route -> builder.addIgnoredRoute(Route.fromString(route)));
+        return builder.build();
+    }
 
     @Getter
     private final DatabaseConfig database = new DatabaseConfig();
@@ -55,6 +82,9 @@ public class ConfigurationManager {
     @Getter
     private final GlobalConfig globalConfig = new GlobalConfig();
     private YamlDocument globalConfiguration;
+
+    @Getter
+    private final CommandsConfig commandsConfig = new CommandsConfig();
 
     @Getter
     private final CategoriesConfig categoriesConfig = new CategoriesConfig();
@@ -153,7 +183,7 @@ public class ConfigurationManager {
                     GeneralSettings.builder().setUseDefaults(false).build(),
                     LoaderSettings.builder().setAutoUpdate(true).build(),
                     DumperSettings.DEFAULT,
-                    UpdaterSettings.builder().setVersioning(new BasicVersioning("version")).setOptionSorting(UpdaterSettings.DEFAULT_OPTION_SORTING).build()
+                    globalConfigUpdaterSettings()
             );
 
             categoriesConfiguration = YamlDocument.create(new File(plugin.getDataFolder(), "categories.yml"),
@@ -179,6 +209,8 @@ public class ConfigurationManager {
         categoriesConfig.load(categoriesConfiguration);
         sortConfig.load(sortConfiguration);
         globalConfig.load(globalConfiguration);
+        // The commands are registered once, at startup, from the names read here.
+        commandsConfig.load(globalConfiguration, plugin.getLogger());
         auctionConfig.load(plugin, auctionConfiguration);
         historicConfig.load(plugin, historicConfiguration);
         auctionConfirmConfig.load(plugin, auctionConfirmConfiguration);
