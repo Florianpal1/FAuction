@@ -370,7 +370,8 @@ class AuctionHouseImporterTest {
     void claimedBidderOfARunningAuction() throws Exception {
         install(plugins, "data/notes.json");
         Path notes = plugins.resolve("AuctionHouse/data/notes.json");
-        String content = Files.readString(notes).replace(
+        // Normalised first : a Windows checkout (core.autocrlf) gives the fixture CRLF line endings.
+        String content = Files.readString(notes).replace("\r\n", "\n").replace(
                 "\"bid\": 20.0}],\n   \"claimedPlayers\": []",
                 "\"bid\": 20.0}],\n   \"claimedPlayers\": [\"" + BUYER + "\"]");
         assertTrue(content.contains("\"claimedPlayers\": [\"" + BUYER + "\"]"), "the fixture changed, adapt the test");
