@@ -5,6 +5,7 @@ import fr.florianpal.fauction.commands.AuctionCommand;
 import fr.florianpal.fauction.enums.CommandKey;
 import fr.florianpal.fauction.enums.MigrateVersion;
 import fr.florianpal.fauction.enums.SQLType;
+import fr.florianpal.fauction.gui.GuiListener;
 import fr.florianpal.fauction.managers.*;
 import fr.florianpal.fauction.managers.commandmanagers.*;
 import fr.florianpal.fauction.languages.Lang;
@@ -227,6 +228,9 @@ public class FAuction extends JavaPlugin {
 
         initImport();
 
+        // Owned by FAuction, so it goes away with the plugin.
+        getServer().getPluginManager().registerEvents(new GuiListener(), this);
+
         commandManager.register(new AuctionCommand(this));
 
         if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
@@ -284,6 +288,13 @@ public class FAuction extends JavaPlugin {
 
     @Override
     public void onDisable() {
+
+        // First, while GuiListener still cancels their clicks : afterwards the items they display could
+        // be taken out. Not under Folia, which only disables plugins at shutdown, with players kicked,
+        // and where a player may only be touched from their own region.
+        if (foliaLib != null && !foliaLib.isFolia()) {
+            GuiListener.closeOpenMenus(Bukkit.getOnlinePlayers());
+        }
 
         // onEnable can call disablePlugin() before databaseManager is assigned (config or database
         // initialization failure) ; this runs synchronously as part of that call. configurationManager

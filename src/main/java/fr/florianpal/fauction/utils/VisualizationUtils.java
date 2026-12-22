@@ -5,7 +5,6 @@ import fr.florianpal.fauction.enums.Gui;
 import fr.florianpal.fauction.gui.visualization.InventoryVisualization;
 import fr.florianpal.fauction.objects.Auction;
 import fr.florianpal.fauction.objects.Bid;
-import org.bukkit.Bukkit;
 import org.bukkit.block.Barrel;
 import org.bukkit.block.ShulkerBox;
 import org.bukkit.entity.Player;
@@ -28,7 +27,6 @@ public class VisualizationUtils {
         }
 
         if (inventoryVisualization != null) {
-            Bukkit.getPluginManager().registerEvents(inventoryVisualization, plugin);
             inventoryVisualization.open();
         }
     }
@@ -48,7 +46,6 @@ public class VisualizationUtils {
         }
 
         if (inventoryVisualization != null) {
-            Bukkit.getPluginManager().registerEvents(inventoryVisualization, plugin);
             inventoryVisualization.open();
         }
     }

@@ -2,13 +2,13 @@ package fr.florianpal.fauction.gui.subGui;
 
 import fr.florianpal.fauction.FAuction;
 import fr.florianpal.fauction.gui.AbstractGuiWithAuctions;
+import fr.florianpal.fauction.enums.SpamAction;
 import fr.florianpal.fauction.objects.Auction;
 import fr.florianpal.fauction.objects.Category;
 import fr.florianpal.fauction.objects.Sort;
 import fr.florianpal.fauction.utils.ListUtil;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.ItemStack;
 
@@ -52,7 +52,7 @@ public class HistoricGui extends AbstractGuiWithAuctions {
         }).execute();
     }
 
-    @EventHandler
+    @Override
     public void onInventoryClick(InventoryClickEvent e) {
 
         if (e.getInventory() != inv || inv.getHolder() != this || player != e.getWhoClicked()) {
@@ -63,6 +63,12 @@ public class HistoricGui extends AbstractGuiWithAuctions {
 
         ItemStack clickedItem = e.getCurrentItem();
         if (clickedItem == null || clickedItem.getType() == Material.AIR) return;
+
+        // Before guiClick : its menu changes reload the auctions from the database, which must not
+        // be free to repeat.
+        if (spamManager.spamTest(player, SpamAction.INTERACT)) {
+            return;
+        }
 
         guiClick(e);
     }

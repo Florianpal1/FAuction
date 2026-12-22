@@ -20,10 +20,7 @@ import fr.florianpal.fauction.utils.PlayerHeadUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -38,7 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-public abstract class AbstractGui implements InventoryHolder, Listener {
+public abstract class AbstractGui implements InventoryHolder {
 
     protected Inventory inv;
 
@@ -92,8 +89,6 @@ public abstract class AbstractGui implements InventoryHolder, Listener {
         df.setDecimalFormatSymbols(DecimalFormatSymbols.getInstance(Locale.ENGLISH));
 
         dateFormater = new SimpleDateFormat(globalConfig.getDateFormat());
-
-        Bukkit.getPluginManager().registerEvents(this, Bukkit.getPluginManager().getPlugins()[0]);
     }
 
     public void initialize() {
@@ -205,17 +200,9 @@ public abstract class AbstractGui implements InventoryHolder, Listener {
     }
 
     /**
-     * Every subclass only cancels InventoryClickEvent, leaving drag-and-drop free to place an item
-     * from the player's own inventory into any empty/decorative slot of these non-persistent
-     * inventories, where it is then silently lost when the gui closes.
+     * Handed every click in this menu's inventory by {@link GuiListener}.
      */
-    @EventHandler
-    public void onInventoryDrag(InventoryDragEvent e) {
-        if (e.getInventory() != inv || inv.getHolder() != this || player != e.getWhoClicked()) {
-            return;
-        }
-        e.setCancelled(true);
-    }
+    public abstract void onInventoryClick(InventoryClickEvent e);
 
     public boolean guiClick(InventoryClickEvent e) {
 
