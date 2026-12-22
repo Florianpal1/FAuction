@@ -1,7 +1,9 @@
 package fr.florianpal.fauction.utils.scheduling;
 
 import com.tcoded.folialib.FoliaLib;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -88,9 +90,9 @@ public final class SchedulerChain<T> {
 
     /**
      * @param onEntityGone repair run asynchronously when the entity disappeared before the sync step
-     *                     could run (Folia only) : the step is skipped, so whatever the async step
-     *                     already committed has to be undone here. Must not touch the entity, which
-     *                     by definition is no longer there.
+     *                     could run : the step is skipped, so whatever the async step already
+     *                     committed has to be undone here. Must not touch the entity, which by
+     *                     definition is no longer there.
      */
     public SchedulerChain<Void> syncLast(Consumer<T> consumer, Consumer<T> onEntityGone) {
         return chainSync(value -> {
@@ -140,16 +142,38 @@ public final class SchedulerChain<T> {
         if (entity != null) {
             // The player may have logged off (or the entity died/unloaded) while the async step ran ;
             // the sync step is then skipped, so a chain that already committed something has to
-            // repair it through onEntityGone.
+            // repair it through onEntityGone. The fallback alone only covers Folia : on Paper,
+            // FoliaLib runs the task without checking the entity, against a Player that was
+            // already saved on quit, so the check is repeated inside the task. Under Folia that
+            // check is redundant but harmless : it must stay for Paper.
             foliaLib.getScheduler().runAtEntityWithFallback(
                     entity,
-                    task -> complete(result, step),
+                    task -> {
+                        if (isGone(entity)) {
+                            entityGone(result, value, onEntityGone);
+                        } else {
+                            complete(result, step);
+                        }
+                    },
                     () -> entityGone(result, value, onEntityGone)
             );
         } else {
             foliaLib.getScheduler().runNextTick(task -> complete(result, step));
         }
         return result;
+    }
+
+    /**
+     * A player is gone as soon as this Player object is no longer the one the server holds for its
+     * UUID : isOnline() would still be true for the old object once the player reconnected, and
+     * isConnected() is missing from the older server versions the README still lists (1.16.5+).
+     * A fake Player that the server does not list (an NPC) therefore always counts as gone.
+     */
+    private static boolean isGone(Entity entity) {
+        if (entity instanceof Player player) {
+            return Bukkit.getPlayer(player.getUniqueId()) != player;
+        }
+        return !entity.isValid();
     }
 
     private <U> void entityGone(CompletableFuture<U> result, T value, Consumer<T> onEntityGone) {

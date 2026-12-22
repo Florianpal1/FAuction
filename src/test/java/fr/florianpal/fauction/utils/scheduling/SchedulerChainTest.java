@@ -3,10 +3,12 @@ package fr.florianpal.fauction.utils.scheduling;
 import com.tcoded.folialib.FoliaLib;
 import com.tcoded.folialib.impl.PlatformScheduler;
 import com.tcoded.folialib.wrapper.task.WrappedTask;
+import fr.florianpal.fauction.FAuctionTestBase;
 import org.bukkit.entity.Entity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +32,7 @@ import static org.mockito.Mockito.when;
  * execute() returns and the assertions can stay straightforward. What matters here is which steps
  * run, in which order, and on which of the two schedulers.
  */
-class SchedulerChainTest {
+class SchedulerChainTest extends FAuctionTestBase {
 
     private FoliaLib foliaLib;
 
@@ -45,7 +47,8 @@ class SchedulerChainTest {
 
     /**
      * Drives the fallback of runAtEntityWithFallback : true reproduces a player who left while the
-     * async step was running, which only ever happens under Folia.
+     * async step was running, as Folia reports it. Paper never takes that fallback : see the tests
+     * on disconnected players below.
      */
     private AtomicBoolean entityGone;
 
@@ -53,6 +56,9 @@ class SchedulerChainTest {
     void setUp() {
         foliaLib = mock(FoliaLib.class);
         entity = mock(Entity.class);
+        // The chain treats an invalid entity as gone, and Mockito answers false by default : without
+        // this, every entity test would silently take the skip path.
+        when(entity.isValid()).thenReturn(true);
         logger = mock(Logger.class);
         schedulers = new ArrayList<>();
         entityGone = new AtomicBoolean(false);
@@ -202,5 +208,74 @@ class SchedulerChainTest {
 
         assertTrue(deleted.get());
         assertEquals(List.of("entity", "async"), schedulers);
+    }
+
+    @Test
+    @DisplayName("On Paper, a player who left is detected even though the scheduler runs the step anyway")
+    void skipsTheSyncStepForADisconnectedPlayerOnPaper() {
+
+        // FoliaLib on Paper never calls the fallback : it runs the step against the Player object
+        // Paper already saved on quit, so an item taken from that inventory comes back on reconnect.
+        PlayerMock player = server.addPlayer();
+        player.disconnect();
+        AtomicBoolean ran = new AtomicBoolean(false);
+        AtomicReference<String> repaired = new AtomicReference<>();
+
+        SchedulerChain.newChain(foliaLib, logger, player)
+                .asyncFirst(() -> "auction")
+                .syncLast(value -> ran.set(true), repaired::set)
+                .execute();
+
+        assertFalse(ran.get());
+        assertEquals("auction", repaired.get());
+    }
+
+    @Test
+    @DisplayName("A player who already reconnected is gone for a chain started by the previous session")
+    void skipsTheSyncStepForAPlayerWhoReconnected() {
+
+        // On a real server the old Player object still answers isOnline() through its UUID once the
+        // new session is up, yet its inventory is no longer the one that gets saved.
+        PlayerMock oldSession = server.addPlayer();
+        oldSession.disconnect();
+        server.addPlayer(new PlayerMock(server, oldSession.getName(), oldSession.getUniqueId()));
+        AtomicBoolean ran = new AtomicBoolean(false);
+
+        SchedulerChain.newChain(foliaLib, logger, oldSession)
+                .asyncFirst(() -> "auction")
+                .syncLast(value -> ran.set(true))
+                .execute();
+
+        assertFalse(ran.get());
+    }
+
+    @Test
+    @DisplayName("A connected player gets the sync step")
+    void runsTheSyncStepForAConnectedPlayer() {
+
+        PlayerMock player = server.addPlayer();
+        AtomicBoolean ran = new AtomicBoolean(false);
+
+        SchedulerChain.newChain(foliaLib, logger, player)
+                .asyncFirst(() -> "auction")
+                .syncLast(value -> ran.set(true))
+                .execute();
+
+        assertTrue(ran.get());
+    }
+
+    @Test
+    @DisplayName("An entity that died or unloaded while the async step ran is gone, on Paper too")
+    void skipsTheSyncStepForAnInvalidEntityOnPaper() {
+
+        when(entity.isValid()).thenReturn(false);
+        AtomicBoolean ran = new AtomicBoolean(false);
+
+        SchedulerChain.newChain(foliaLib, logger, entity)
+                .asyncFirst(() -> "auction")
+                .syncLast(value -> ran.set(true))
+                .execute();
+
+        assertFalse(ran.get());
     }
 }
