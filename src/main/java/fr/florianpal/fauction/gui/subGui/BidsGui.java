@@ -23,7 +23,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.ItemStack;
 
@@ -76,7 +75,7 @@ public class BidsGui extends AbstractGuiWithBids {
         }).execute();
     }
 
-    @EventHandler
+    @Override
     public void onInventoryClick(InventoryClickEvent e) {
         if (e.getInventory() != inv || inv.getHolder() != this || player != e.getWhoClicked()) {
             return;
@@ -86,11 +85,13 @@ public class BidsGui extends AbstractGuiWithBids {
         ItemStack clickedItem = e.getCurrentItem();
         if (clickedItem == null || clickedItem.getType() == Material.AIR) return;
 
-        if (guiClick(e)) {
+        // Before guiClick : every page, category or sort change reloads the auctions from the
+        // database, which must not be free to repeat.
+        if (spamManager.spamTest(player, SpamAction.INTERACT)) {
             return;
         }
 
-        if (spamManager.spamTest(player, SpamAction.INTERACT)) {
+        if (guiClick(e)) {
             return;
         }
 

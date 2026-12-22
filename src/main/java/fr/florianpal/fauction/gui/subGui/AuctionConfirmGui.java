@@ -15,7 +15,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -202,7 +201,7 @@ public class AuctionConfirmGui extends AbstractGuiWithAuctions {
         return item;
     }
 
-    @EventHandler
+    @Override
     public void onInventoryClick(InventoryClickEvent e) {
 
         if (e.getInventory() != inv || inv.getHolder() != this || player != e.getWhoClicked()) {
@@ -212,6 +211,12 @@ public class AuctionConfirmGui extends AbstractGuiWithAuctions {
 
         ItemStack clickedItem = e.getCurrentItem();
         if (clickedItem == null || clickedItem.getType() == Material.AIR) return;
+
+        // Before guiClick : its menu changes reload the auctions from the database, which must not
+        // be free to repeat.
+        if (spamManager.spamTest(player, SpamAction.INTERACT)) {
+            return;
+        }
 
         if(guiClick(e)) {
             return;
