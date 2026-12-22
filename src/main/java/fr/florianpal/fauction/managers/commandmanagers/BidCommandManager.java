@@ -1,6 +1,7 @@
 package fr.florianpal.fauction.managers.commandmanagers;
 
 import fr.florianpal.fauction.FAuction;
+import fr.florianpal.fauction.enums.CurrencyType;
 import fr.florianpal.fauction.enums.SQLType;
 import fr.florianpal.fauction.objects.Auction;
 import fr.florianpal.fauction.objects.Bid;
@@ -298,8 +299,17 @@ public class BidCommandManager {
     }
 
     private void refund(UUID uuid, String name, double amount, String context) {
-        OfflinePlayer player = Bukkit.getOfflinePlayer(uuid);
-        if (!CurrencyUtil.giveCurrency(plugin, player, plugin.getConfigurationManager().getGlobalConfig().getCurrencyType(), amount)) {
+        CurrencyType currencyType = plugin.getConfigurationManager().getGlobalConfig().getCurrencyType();
+        boolean refunded;
+        if (currencyType == CurrencyType.VAULT) {
+            refunded = CurrencyUtil.giveCurrency(plugin, Bukkit.getOfflinePlayer(uuid), currencyType, amount);
+        } else {
+            // Refunds run off the player's thread (database round trips, shutdown) : experience and
+            // levels are written to the Player itself, which is only safe on its own thread, and
+            // lost if they quit meanwhile. Queued as owed, CurrencyScheduler pays them there.
+            refunded = plugin.getCurrencyPendingQueries().addCurrencyPending(uuid, currencyType, amount);
+        }
+        if (!refunded) {
             plugin.getLogger().severe("Refund of " + name + " (" + amount + ", " + context + ") failed ; manual correction required.");
         }
     }

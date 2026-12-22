@@ -104,10 +104,9 @@ public class CurrencyUtil {
                     if (player == null) return false;
 
                     player.giveExp(wholeUnits(amount));
-                } else {
-                    plugin.getCurrencyPendingQueries().addCurrencyPending(offlinePlayer.getUniqueId(), currencyType, amount);
+                    return true;
                 }
-                return true;
+                return plugin.getCurrencyPendingQueries().addCurrencyPending(offlinePlayer.getUniqueId(), currencyType, amount);
             }
             case LEVEL -> {
                 if (offlinePlayer.isOnline()) {
@@ -116,10 +115,9 @@ public class CurrencyUtil {
                     if (player == null) return false;
 
                     player.giveExpLevels(wholeUnits(amount));
-                } else {
-                    plugin.getCurrencyPendingQueries().addCurrencyPending(offlinePlayer.getUniqueId(), currencyType, amount);
+                    return true;
                 }
-                return true;
+                return plugin.getCurrencyPendingQueries().addCurrencyPending(offlinePlayer.getUniqueId(), currencyType, amount);
             }
         }
         return false;

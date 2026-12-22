@@ -48,7 +48,11 @@ public class CurrencyPendingQueries implements IDatabaseTable {
         }
     }
 
-    public void addCurrencyPending(UUID playerUUID, CurrencyType currencyType, double amount) {
+    /**
+     * @return false if the row could not be written : the money is then owed to nobody, and the
+     *         caller has to report it.
+     */
+    public boolean addCurrencyPending(UUID playerUUID, CurrencyType currencyType, double amount) {
 
         try (Connection connection = databaseManager.getConnection()) {
 
@@ -58,9 +62,11 @@ public class CurrencyPendingQueries implements IDatabaseTable {
                 statement.setString(2, currencyType.toString());
                 statement.setDouble(3, amount);
                 statement.executeUpdate();
+                return true;
             }
         } catch (SQLException e) {
-            plugin.getLogger().severe(String.join("Error when add auction. Error {} ", e.getMessage()));
+            plugin.getLogger().severe("Error when adding a pending currency payment. Error " + e.getMessage());
+            return false;
         }
     }
 

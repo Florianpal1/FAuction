@@ -6,6 +6,7 @@ import fr.florianpal.fauction.enums.SQLType;
 import fr.florianpal.fauction.managers.VaultIntegrationManager;
 import fr.florianpal.fauction.objects.Auction;
 import fr.florianpal.fauction.objects.Bid;
+import fr.florianpal.fauction.queries.CurrencyPendingQueries;
 import fr.florianpal.fauction.utils.SerializationUtil;
 import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.economy.EconomyResponse;
@@ -15,11 +16,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.mockito.InOrder;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -32,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
 import static org.mockito.Mockito.inOrder;
@@ -78,6 +82,14 @@ class BidEscrowTest extends FAuctionTestBase {
 
     private OfflinePlayer is(UUID uuid) {
         return argThat(player -> player != null && uuid.equals(player.getUniqueId()));
+    }
+
+    private CurrencyPendingQueries pendingQueries(CurrencyType currencyType) {
+        CurrencyPendingQueries pending = mock(CurrencyPendingQueries.class);
+        when(pending.addCurrencyPending(any(), any(), anyDouble())).thenReturn(true);
+        when(plugin.getCurrencyPendingQueries()).thenReturn(pending);
+        when(globalConfig.getCurrencyType()).thenReturn(currencyType);
+        return pending;
     }
 
     @Nested
@@ -160,6 +172,87 @@ class BidEscrowTest extends FAuctionTestBase {
             assertEquals(BidCommandManager.RaiseOutcome.REFUSED, manager.completeRaise(raise));
 
             verify(economy).depositPlayer(is(BUYER), eq(101.0));
+        }
+
+        @Test
+        @DisplayName("An experience refund is queued as owed, never written to the player from the database thread")
+        void experienceRefundIsQueuedEvenForAnOnlineBidder() {
+
+            // completeRaise runs off the main thread : writing to the Player there races with the
+            // server, and is lost if they quit at that moment since Paper already saved them.
+            CurrencyPendingQueries pending = pendingQueries(CurrencyType.EXPERIENCE);
+            PlayerMock bidder = new PlayerMock(server, "Buyer", BUYER);
+            server.addPlayer(bidder);
+            int experienceBefore = bidder.getTotalExperience();
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(bid(1, SELLER, 100.0))));
+            when(bidQueries.raiseBid(anyInt(), anyDouble(), anyDouble(), any(), anyString(), anyLong())).thenReturn(false);
+            BidCommandManager manager = new BidCommandManager(plugin);
+            BidCommandManager.Raise raise = raise(100.0, 101.0, null);
+
+            manager.registerRaise(raise);
+            assertEquals(BidCommandManager.RaiseOutcome.REFUSED, manager.completeRaise(raise));
+
+            verify(pending).addCurrencyPending(BUYER, CurrencyType.EXPERIENCE, 101.0);
+            assertEquals(experienceBefore, bidder.getTotalExperience());
+        }
+
+        @Test
+        @DisplayName("An outbid bidder paid in levels is queued as owed, even while online")
+        void levelRefundOfTheOutbidBidderIsQueued() {
+
+            CurrencyPendingQueries pending = pendingQueries(CurrencyType.LEVEL);
+            PlayerMock outbid = new PlayerMock(server, "Previous", previous);
+            server.addPlayer(outbid);
+            int levelBefore = outbid.getLevel();
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(bid(1, SELLER, 100.0, 120.0, previous, "Previous", namedItem(Material.DIAMOND, 1, "Gem")))));
+            BidCommandManager manager = new BidCommandManager(plugin);
+            BidCommandManager.Raise raise = raise(120.0, 121.0, previous);
+
+            manager.registerRaise(raise);
+            assertEquals(BidCommandManager.RaiseOutcome.PLACED, manager.completeRaise(raise));
+
+            verify(pending).addCurrencyPending(previous, CurrencyType.LEVEL, 120.0);
+            assertEquals(levelBefore, outbid.getLevel());
+        }
+
+        @Test
+        @DisplayName("A Vault refund still goes straight to the economy")
+        void vaultRefundIsNotQueued() {
+
+            // Vault deposits work for offline players and from any thread, so there is no reason to
+            // delay them until the next payout pass.
+            CurrencyPendingQueries pending = pendingQueries(CurrencyType.VAULT);
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(bid(1, SELLER, 100.0))));
+            when(bidQueries.raiseBid(anyInt(), anyDouble(), anyDouble(), any(), anyString(), anyLong())).thenReturn(false);
+            BidCommandManager manager = new BidCommandManager(plugin);
+            BidCommandManager.Raise raise = raise(100.0, 101.0, null);
+
+            manager.registerRaise(raise);
+            manager.completeRaise(raise);
+
+            verify(economy).depositPlayer(is(BUYER), eq(101.0));
+            verify(pending, never()).addCurrencyPending(any(), any(), anyDouble());
+        }
+
+        @Test
+        @DisplayName("A refund that cannot be queued is reported for manual correction")
+        void unqueuedRefundIsReported() {
+
+            // The money has already left the bidder : if the row is not written, the log is the
+            // only trace an admin has to give it back.
+            CurrencyPendingQueries pending = pendingQueries(CurrencyType.EXPERIENCE);
+            when(pending.addCurrencyPending(any(), any(), anyDouble())).thenReturn(false);
+            Logger logger = mock(Logger.class);
+            when(plugin.getLogger()).thenReturn(logger);
+            when(bidQueries.getBids()).thenReturn(new ArrayList<>(List.of(bid(1, SELLER, 100.0))));
+            when(bidQueries.raiseBid(anyInt(), anyDouble(), anyDouble(), any(), anyString(), anyLong())).thenReturn(false);
+            BidCommandManager manager = new BidCommandManager(plugin);
+            BidCommandManager.Raise raise = raise(100.0, 101.0, null);
+
+            manager.registerRaise(raise);
+            manager.completeRaise(raise);
+
+            verify(logger).severe(contains("manual correction required"));
         }
 
         @Test
