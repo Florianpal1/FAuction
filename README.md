@@ -1,188 +1,142 @@
-<p align="center">
-  <h1 align="center">FAuction</h1>
-  <p align="center">
-    A fully GUI-driven auction house plugin for Minecraft Paper servers.
-    <br />
-    Browse, sell, search, and manage auctions — all from intuitive in-game menus.
-    <br /><br />
-    <a href="https://github.com/Florianpal1/FAuction/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/Florianpal1/FAuction?style=flat-square&label=latest"></a>
-    <a href="https://github.com/Florianpal1/FAuction/blob/master/LICENCE"><img alt="License" src="https://img.shields.io/github/license/Florianpal1/FAuction?style=flat-square"></a>
-    <a href="https://bstats.org/plugin/bukkit/FAuction/24018"><img alt="bStats" src="https://img.shields.io/bstats/servers/24018?style=flat-square&label=servers"></a>
-    <br />
-    <a href="https://github.com/Florianpal1/FAuction/wiki">Wiki</a>
-    · <a href="https://github.com/Florianpal1/FAuction/issues">Report a Bug</a>
-    · <a href="https://github.com/Florianpal1/FAuction/discussions">Discussions</a>
-  </p>
-</p>
+<div align="center">
 
-[![bStats](https://bstats.org/signatures/bukkit/FAuction.svg)](https://bstats.org/plugin/bukkit/FAuction)
----
+<img width="860" src=".github/assets/banner.png" alt="FAuction, auction house for Minecraft servers">
 
-## Table of Contents
+Browse, sell, search and manage auctions from fully configurable in-game menus. Players only need `/ah`.
 
-- [Features](#features)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Commands](#commands)
-- [Permissions](#permissions)
-- [Configuration](#configuration)
-  - [Main Configuration](#main-configuration-configyml)
-  - [Bids](#bids)
-  - [Command names and aliases](#command-names-and-aliases)
-  - [Database](#database-databaseyml)
-  - [Categories](#categories-categoriesyml)
-  - [Sorting](#sorting-sortyml)
-  - [GUI Customization](#gui-customization)
-  - [Languages](#languages)
-- [Importing data from another plugin](#importing-data-from-another-plugin)
-- [Integrations](#integrations)
-  - [Vault](#vault)
-  - [PlaceholderAPI](#placeholderapi)
-  - [LuckPerms](#luckperms)
-- [Developer API](#developer-api)
-  - [Custom Events](#custom-events)
-  - [Maven Dependency](#maven-dependency)
-- [Building from Source](#building-from-source)
-- [Support](#support)
-- [License](#license)
+[![Release](https://img.shields.io/github/v/release/Florianpal1/FAuction?style=flat&color=b8752a&labelColor=3b2314&label=release)](https://github.com/Florianpal1/FAuction/releases/latest)
+[![Modrinth](https://img.shields.io/modrinth/dt/fauction?style=flat&color=b8752a&labelColor=3b2314&logo=modrinth&logoColor=white&label=modrinth)](https://modrinth.com/plugin/fauction)
+[![Servers](https://img.shields.io/bstats/servers/24018?style=flat&color=b8752a&labelColor=3b2314&label=servers)](https://bstats.org/plugin/bukkit/FAuction/24018)
+[![Java 21](https://img.shields.io/badge/Java-21+-b8752a?style=flat&labelColor=3b2314)](#installation)
+[![License](https://img.shields.io/github/license/Florianpal1/FAuction?style=flat&color=b8752a&labelColor=3b2314)](LICENCE)
 
----
+<a href="https://github.com/Florianpal1/FAuction/releases/latest"><img height="58" src=".github/assets/download.png" alt="Download the latest release"></a>
+
+[Wiki](https://github.com/Florianpal1/FAuction/wiki) | [Discord](https://discord.com/invite/dEvR34ZzYQ) | [Installation](#installation) | [Commands](#commands) | [Permissions](#permissions) | [Configuration](#configuration) | [Developer API](#developer-api)
+
+</div>
 
 ## Features
 
-- **100% GUI-based** — every interaction happens through fully configurable chest menus; no complex command trees to memorize.
-- **Single command entry point** — `/ah` (or `/hdv`) opens the auction house; subcommands handle selling, searching, and administration.
-- **Multiple currency modes** — pay with Vault economy, player experience points, or experience levels.
-- **Robust database support** — SQLite out of the box, with MySQL, MariaDB, and PostgreSQL for production setups (powered by HikariCP connection pooling).
-- **Category filtering** — browse auctions by material groups: weapons, tools, armor, blocks, food, potions, ores, shulker boxes, and more.
-- **Flexible sorting** — sort listings by date (newest/oldest) or by price (lowest/highest).
-- **Search by material** — quickly find auctions for a specific item type.
-- **Auction expiration** — items automatically expire after a configurable duration and move to a collection inbox.
-- **Purchase confirmation** — a dedicated confirmation GUI prevents accidental purchases.
-- **Bids (`/ah bid`)** — put an item up for bidding: players raise the price from a dedicated GUI until the end date, the highest bidder wins. Each bid is escrowed (debited when placed, refunded when outbid) and the seller is paid once the item is delivered.
-- **Transaction history** — players can review past purchases.
-- **Player view** — see only your own active listings at a glance.
-- **Price controls** — enforce per-item minimum and maximum prices, including content-aware pricing for shulker boxes.
-- **Listing limits** — cap the number of active auctions per player, configurable by rank or LuckPerms meta.
-- **Item blacklist** — prevent specific materials from being sold.
-- **Anti-spam protection** — built-in packet spam guard to prevent GUI abuse.
-- **Duplication protection** — optional hashcode-based control to prevent item duplication exploits.
-- **Custom commands on purchase** — execute server commands when an item is bought.
-- **Cached data** — background scheduled tasks keep auction data cached for fast GUI rendering.
-- **Multi-language** — ships with English, French, Russian, and Simplified Chinese translations; easily add your own.
-- **PlaceholderAPI support** — expose auction stats as placeholders for scoreboards, tab lists, etc.
-- **bStats metrics** — anonymous usage statistics for plugin insights.
+| For players | For server owners |
+|---|---|
+| Fixed-price sales and bids | Money, experience points or experience levels as currency |
+| Filter by category, sort by date or price | SQLite, MySQL, MariaDB or PostgreSQL |
+| Search by material | Minimum and maximum prices, also for the content of shulker boxes |
+| Confirmation before every purchase | Listing limits per rank and an item blacklist |
+| Expired items wait in an inbox | Protection against packet spam and duplication |
+| Own listings and purchase history | Commands that run when an item is bought |
+| English, French, Russian and Simplified Chinese | Every menu, text and command name can be changed |
 
----
+What happens to an item after `/ah sell` or `/ah bid`:
 
-## Requirements
-
-| Requirement   | Version       |
-|---------------|---------------|
-| Minecraft     | 1.16.5+       |
-| Server        | [Paper](https://papermc.io/) (or forks) |
-| Java          | 21 or newer   |
-
-**Optional dependencies:**
-
-| Plugin                                                        | Purpose                             |
-|---------------------------------------------------------------|-------------------------------------|
-| [Vault](https://github.com/MilkBowl/VaultAPI)                | Economy integration (Vault currency mode) |
-| [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/) | In-game placeholders               |
-| [LuckPerms](https://luckperms.net/)                           | Per-rank auction limits via meta    |
-
----
+```mermaid
+flowchart LR
+    S["/ah sell"] --> A[Auction]
+    A -- bought --> P[Buyer gets the item,<br>seller gets the money]
+    A -- time is over --> E["Inbox: /ah expire"]
+    B["/ah bid"] --> G[Bidding]
+    G -- time is over,<br>no bids --> E
+    G -- time is over --> W[Highest bidder gets<br>the item, seller gets<br>the money]
+    G -- outbid --> R[Previous bidder<br>is refunded]
+```
 
 ## Installation
 
-1. Download the latest JAR from the [Releases page](https://github.com/Florianpal1/FAuction/releases/latest).
-2. Place `fauction-x.x.x.jar` in your server's `plugins/` folder.
-3. Start (or restart) the server to generate default configuration files.
-4. Edit the configuration files in `plugins/FAuction/` to your liking (see [Configuration](#configuration)).
-5. Run `/ah admin reload` in-game or restart the server to apply changes.
+| Part | Needs |
+|---|---|
+| Server | [Paper](https://papermc.io/) or a fork, 1.16.5+. Folia is supported |
+| Java | 21 or newer |
+| Optional | [Vault](https://github.com/MilkBowl/VaultAPI) for money, [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/) for placeholders, [LuckPerms](https://luckperms.net/) for limits per rank |
 
----
+1. Download the JAR from the [releases](https://github.com/Florianpal1/FAuction/releases/latest), [Modrinth](https://modrinth.com/plugin/fauction), [Hangar](https://hangar.papermc.io/Florianpal/FAuction) or [SpigotMC](https://www.spigotmc.org/resources/fauction-auction-plugin-with-bungeecord-support.108552/)
+2. Put it in the `plugins/` folder and start the server
+3. Edit the files in `plugins/FAuction/`
+4. Run `/ah admin reload` or restart the server
 
 ## Commands
 
-All commands use the `/ah` alias (or `/hdv`). Every name below is a default: the `commands:` section
-of `config.yml` renames them and gives them as many aliases as you want — see
-[Command names and aliases](#command-names-and-aliases).
+`/hdv` works like `/ah`. All names here are defaults, you can [rename them](#command-names-and-aliases).
 
-### Player Commands
+| Command | Description |
+|---|---|
+| `/ah` | Open the default menu (configurable) |
+| `/ah list` | Open the auction house |
+| `/ah sell <price>` | Sell the item in your main hand |
+| `/ah search <material>` | Search by material, e.g. `DIAMOND_SWORD` |
+| `/ah expire` | Collect your expired items |
+| `/ah bid <start price>` | Put the item in your main hand up for bidding |
+| `/ah bid list` | Open the bids |
+| `/ah bid cancel <id>` | Cancel your bid while nobody has bid on it yet |
+| `/ah help [query]` | Show the help, optionally for one command |
 
-| Command                | Description                                          |
-|------------------------|------------------------------------------------------|
-| `/ah`                  | Open the default auction GUI (configurable)          |
-| `/ah list`             | Open the auction house browser                       |
-| `/ah sell <price>`     | Sell the item in your main hand at the given price   |
-| `/ah search <material>`| Search auctions by item material (e.g. `DIAMOND_SWORD`) |
-| `/ah expire`           | View and collect your expired items                  |
-| `/ah help [query]`     | Show the command help menu, optionally for one command |
-| `/ah bid <start price>`| Put the item in your main hand up for bidding         |
-| `/ah bid list`         | Open the bids browser                                |
-| `/ah bid cancel <id>`  | Cancel your bid while nobody has bid on it yet       |
+<details>
+<summary>Admin commands</summary>
 
-### Admin Commands
+| Command | Description |
+|---|---|
+| `/ah admin reload` | Reload all configuration files |
+| `/ah admin purge all` | Purge all auctions, expired items and history |
+| `/ah admin purge auction` | Purge all active auctions |
+| `/ah admin purge expire` | Purge all expired items |
+| `/ah admin purge historic` | Purge the transaction history |
+| `/ah admin purge bid` | Purge all active bids, the bidders are refunded |
+| `/ah admin transfertToPaper` | Migrate the items in the database to Paper serialization |
+| `/ah admin transfertToBukkit` | Migrate the items in the database to Bukkit serialization |
+| `/ah admin migrate <version>` | Run the data migration for a version (tab-completes the versions it knows) |
+| `/ah admin import list\|run\|status\|cancel` | [Import the data of another plugin](#importing-data-from-another-plugin) |
 
-| Command                         | Description                              |
-|---------------------------------|------------------------------------------|
-| `/ah admin reload`              | Reload all configuration files           |
-| `/ah admin purge all`           | Purge all auctions, expired items, and history |
-| `/ah admin purge auction`       | Purge all active auctions                |
-| `/ah admin purge expire`        | Purge all expired items                  |
-| `/ah admin purge historic`      | Purge all transaction history            |
-| `/ah admin purge bid`           | Purge all active bids (the bidders are refunded) |
-| `/ah admin transfertToPaper`    | Migrate database items to Paper serialization |
-| `/ah admin transfertToBukkit`   | Migrate database items to Bukkit serialization |
-| `/ah admin migrate <version>`   | Run data migration for a specific version (tab-completes the versions it knows) |
-| `/ah admin import list\|run\|status\|cancel` | Import the data of another auction house plugin, see [Importing data](#importing-data-from-another-plugin) |
-
----
+</details>
 
 ## Permissions
 
-### Player Permissions
+| Permission | Allows | Default |
+|---|---|---|
+| `fauction.user` | Everything below up to `fauction.bid` | everyone |
+| `fauction.list` | Open the auction house | everyone |
+| `fauction.sell` | Sell items | everyone |
+| `fauction.expire` | View expired items | everyone |
+| `fauction.search` | Search by material | everyone |
+| `fauction.bid` | Start bids and bid on items | everyone |
+| `fauction.bypass.spam` | Ignore the anti-spam protection | op |
+| `fauction.mod.cancel` | Cancel the auction of another player | op |
+| `fauction.mod.bid.cancel` | Cancel the bid of another player. The item goes back to its seller, the bidder is refunded | op |
 
-| Permission         | Description                  | Default |
-|--------------------|------------------------------|---------|
-| `fauction.user`    | Parent — grants all children | `true`  |
-| `fauction.list`    | Open the auction GUI         | `true`  |
-| `fauction.sell`    | Sell items on the auction    | `true`  |
-| `fauction.expire`  | View expired items           | `true`  |
-| `fauction.search`  | Search auctions by material  | `true`  |
-| `fauction.bid`     | Start bids and bid on items  | `true`  |
-| `fauction.bypass.spam` | Ignore the anti-spam protection | `op` |
+<details>
+<summary>Admin permissions</summary>
 
-### Moderator Permissions
+| Permission | Allows | Default |
+|---|---|---|
+| `fauction.admin` | All of these | op |
+| `fauction.admin.reload` | Reload the configuration | op |
+| `fauction.admin.purge.all` | Purge all data | op |
+| `fauction.admin.purge.auction` | Purge active auctions | op |
+| `fauction.admin.purge.expire` | Purge expired items | op |
+| `fauction.admin.purge.hictoric` | Purge the transaction history (spelled like this in the plugin) | op |
+| `fauction.admin.purge.bid` | Purge active bids | op |
+| `fauction.admin.transfertBddToPaper` | Migrate the database serialization | op |
+| `fauction.admin.migrate` | Run version migrations | op |
+| `fauction.admin.import` | Import the data of another plugin | op |
 
-| Permission            | Description                          | Default |
-|-----------------------|--------------------------------------|---------|
-| `fauction.mod.cancel` | Cancel the auction of another player | `op`    |
-| `fauction.mod.bid.cancel` | Cancel the bid of another player (the item goes back to its seller, the bidder is refunded) | `op` |
-
-### Admin Permissions
-
-| Permission                          | Description                          | Default |
-|-------------------------------------|--------------------------------------|---------|
-| `fauction.admin`                    | Parent — grants all children         | `op`    |
-| `fauction.admin.reload`             | Reload plugin configuration          | `op`    |
-| `fauction.admin.purge.all`          | Purge all data                       | `op`    |
-| `fauction.admin.purge.auction`      | Purge active auctions                | `op`    |
-| `fauction.admin.purge.expire`       | Purge expired items                  | `op`    |
-| `fauction.admin.purge.hictoric`     | Purge transaction history            | `op`    |
-| `fauction.admin.purge.bid`          | Purge active bids                    | `op`    |
-| `fauction.admin.transfertBddToPaper`| Migrate DB serialization format      | `op`    |
-| `fauction.admin.migrate`            | Run version migrations               | `op`    |
-| `fauction.admin.import`             | Import the data of another plugin    | `op`    |
-
----
+</details>
 
 ## Configuration
 
-All configuration files are generated in `plugins/FAuction/` on first startup.
+All files are created in `plugins/FAuction/` on the first start.
 
-### Main Configuration (`config.yml`)
+| File | Contains |
+|---|---|
+| `config.yml` | Currency, prices, limits, expiration, bids, command names |
+| `database.yml` | Database type and login |
+| `categories.yml` | Material groups for the filter |
+| `sort.yml` | Sort options |
+| `gui/*.yml` | Every menu |
+| `lang_<code>.yml` | Texts |
+
+### Main configuration (config.yml)
+
+<details>
+<summary>The whole file with comments</summary>
 
 ```yaml
 lang: "en"                         # Language file to use (en, fr, ru, zhcn)
@@ -214,7 +168,7 @@ expiration:
   checkEvery: 72000                # Check interval in ticks (default: 1 hour)
 
 currencyCheck:                     # Delivery of the payments owed to offline sellers
-  time: 3600                       # In seconds — reserved, currently unused
+  time: 3600                       # In seconds, reserved, currently unused
   checkEvery: 72000                # Check interval in ticks (default: 1 hour)
 
 cacheUpdate: 72000                 # Cache refresh interval in ticks (default: 1 hour)
@@ -264,29 +218,22 @@ bid:                               # Bids (/ah bid), see below
     default: 5
 ```
 
+</details>
+
 ### Bids
 
-`/ah bid <start price>` puts the item in your main hand up for bidding for `bid.expiration.time`
-seconds. Other players open `/ah bid list` (or the `bidGui` button of any menu) and raise the price by
-at least `bid.minIncrement`; when the bid ends, the highest bidder receives the item (in their
-inventory, or in their expired items if they are offline or their inventory is full) and the seller is
-paid. A bid nobody bid on goes back to its seller's expired items.
+`/ah bid <start price>` puts the item in your main hand up for bidding for `bid.expiration.time` seconds. Other players open `/ah bid list`, or the `bidGui` button of any menu, and raise the price by at least `bid.minIncrement`. The highest bidder gets the item in their inventory, or in their expired items if they are offline or have no space, and the seller is paid.
 
-- **The money is escrowed.** A bidder is debited when bidding and refunded as soon as someone outbids
-  them, so the winner can always pay.
-- **A bid can be cancelled only while nobody has bid on it**: `/ah bid cancel <id>` or a click in the
-  bids menu. A moderator (`fauction.mod.bid.cancel`) can cancel any bid; its current bidder is then
-  refunded.
-- **The bid limits are separate from the auction limits**: `bid.limitations`, or the LuckPerms meta
-  `maxBids` (see [LuckPerms](#luckperms)).
-- `bid.feature-flipping.item-expiration: false` is meant for maintenance only: no bid ends while it
-  is off, and the console says so at every start.
+- Money is taken when a player bids and given back as soon as someone outbids them, so the winner can always pay
+- A bid can only be cancelled while nobody has bid on it. Moderators with `fauction.mod.bid.cancel` can always cancel, the current bidder is refunded
+- Limits are separate from auctions: `bid.limitations`, or the LuckPerms meta `maxBids`
+
+> [!WARNING]
+> `bid.feature-flipping.item-expiration: false` is meant for maintenance only. No bid ends while it is off, so items and money stay locked. The console says so at every start.
 
 ### Command names and aliases
 
-The `commands:` section of `config.yml` decides the name each command answers to. The **first value
-of a list is the main name** — the one `/ah help` and the error messages show — and the next ones are
-aliases:
+The first name in a list is the main one, shown in `/ah help` and error messages. The others are aliases.
 
 ```yaml
 commands:
@@ -295,45 +242,37 @@ commands:
   admin: ["gestion"]               # /marche gestion reload
 ```
 
-- **Permissions never move.** Renaming `sell` into `vendre` keeps `fauction.sell`: your LuckPerms
-  setup is untouched.
-- **A change takes effect on the next server start.** The server only takes the commands a plugin
-  registers while it is starting, so `/ah admin reload` re-reads the file and tells you a restart is
-  needed — it cannot rename a command that is already registered.
-- **A name is one word**, without any of `| < > [ ] { } : / \ $ " '`, and is lowercased.
-- **A mistake is never fatal.** An unusable name is ignored, and two subcommands claiming the same
-  name send the whole section back to the defaults. Either way the plugin starts and the console says
-  exactly what was refused.
-- Leaving the section out, or leaving a key out, keeps the historical names.
-- If another plugin already owns the name you chose, `/fauction:<name>` always reaches FAuction.
+New names need a **server restart**, `/ah admin reload` is not enough. Permissions stay the same.
 
-### Database (`database.yml`)
+<details>
+<summary>Rules for names</summary>
 
-FAuction supports **SQLite**, **MySQL**, **MariaDB**, and **PostgreSQL**.
+- A name is one word, without any of `| < > [ ] { } : / \ $ " '`, and is lowercased.
+- An unusable name is ignored, and two subcommands with the same name send the whole section back to the defaults. The plugin starts either way and the console says exactly what was refused.
+- Leaving the section or a key out keeps the original names.
+- If another plugin already owns the name, `/fauction:<name>` always reaches FAuction.
 
-```yaml
-database:
-  type: SQLite                     # SQLite, MySQL, MariaDB, PostgreSQL
-  url: "jdbc:sqlite:plugins/FAuction/database.db"
-  user: "root"
-  password: ""
-  maximumPoolSize: 50              # HikariCP connection pool size
-```
+</details>
 
-**MySQL example:**
+### Database (database.yml)
+
+SQLite works without setup. For MySQL, MariaDB or PostgreSQL (with HikariCP connection pooling):
 
 ```yaml
 database:
-  type: MySQL
+  type: MySQL                      # SQLite, MySQL, MariaDB, PostgreSQL
   url: "jdbc:mysql://localhost:3306/fauction"
   user: "minecraft"
   password: "s3cret"
   maximumPoolSize: 10
 ```
 
-### Categories (`categories.yml`)
+The default is `type: SQLite` with `url: "jdbc:sqlite:plugins/FAuction/database.db"`.
 
-Define material groups for the category filter in the auction GUI.
+### Categories and sorting
+
+<details>
+<summary>categories.yml</summary>
 
 ```yaml
 categories:
@@ -345,30 +284,15 @@ categories:
     displayName: "Weapons"
     materials:
       - WEAPONS
-  'armor':
-    displayName: "Armor"
-    materials:
-      - ARMOR
-  'tools':
-    displayName: "Tools"
-    materials:
-      - TOOLS
-  'food':
-    displayName: "Food & Drinks"
-    materials:
-      - FOOD
-  'blocks':
-    displayName: "Building Blocks"
-    materials:
-      - BLOCKS
   # ... add your own categories with individual materials
 ```
 
-Categories support both group keywords (`WEAPONS`, `ARMOR`, `TOOLS`, `BLOCKS`, `FOOD`, `POTIONS`, `MISC`, `CUSTOM`, `ALL`) and individual materials (e.g. `DIAMOND_SWORD`, `OAK_LOG`).
+Use the groups `WEAPONS`, `ARMOR`, `TOOLS`, `BLOCKS`, `FOOD`, `POTIONS`, `MISC`, `CUSTOM` and `ALL`, or single materials such as `DIAMOND_SWORD` and `OAK_LOG`.
 
-### Sorting (`sort.yml`)
+</details>
 
-Configure available sort options in the auction GUI.
+<details>
+<summary>sort.yml</summary>
 
 ```yaml
 sort:
@@ -386,138 +310,71 @@ sort:
     type: PRICE_HIGHER_TO_LOWER
 ```
 
-### GUI Customization
+</details>
 
-Every GUI screen is fully configurable through YAML files in `plugins/FAuction/gui/`:
+### Menus
 
-| File                     | Screen                              |
-|--------------------------|-------------------------------------|
-| `auction.yml`            | Main auction browser                |
-| `auctionConfirm.yml`     | Purchase confirmation dialog        |
-| `expire.yml`             | Expired items collection            |
-| `historic.yml`           | Transaction history viewer          |
-| `playerView.yml`         | Player's own active listings        |
-| `bid.yml`                | Bids browser                        |
-| `bidConfirm.yml`         | Bid confirmation dialog             |
-| `menus/main.yml`         | Custom main menu (when `defaultGui: MENU:main`) |
+Size, slots, icons, head textures, titles, texts and page buttons of every menu can be changed in `plugins/FAuction/gui/`:
 
-Each file lets you configure:
+| File | Menu |
+|---|---|
+| `auction.yml` | Auction house |
+| `auctionConfirm.yml` | Purchase confirmation |
+| `expire.yml` | Expired items |
+| `historic.yml` | Transaction history |
+| `playerView.yml` | Own listings |
+| `bid.yml` | Bids |
+| `bidConfirm.yml` | Bid confirmation |
+| `menus/main.yml` | Custom main menu, with `defaultGui: MENU:main` |
 
-- **Layout** — inventory size, slot assignments, and utility types per slot
-- **Materials and textures** — icon materials, player head textures
-- **Titles and descriptions** — fully customizable with color codes and placeholders
-- **Navigation** — previous/next page buttons with replacement items when unavailable
+A block with `utility: bidGui` opens the bids from any menu. Only players with `fauction.bid` see it.
 
-**Available placeholders in GUI descriptions:**
+<details>
+<summary>Placeholders for menu texts</summary>
 
-| Placeholder            | Value                          |
-|------------------------|--------------------------------|
-| `{ItemName}`           | Item display name              |
-| `{OwnerName}`          | Seller's player name           |
-| `{Price}`              | Listing price                  |
-| `{ExpireTime}`         | Expiration date                |
-| `{RemainingTime}`      | Time remaining until expiry    |
-| `{Page}` / `{TotalPage}` | Current and total page numbers |
-| `{TotalSale}`          | Total number of active listings|
-| `{categoryDisplayName}`| Current category filter name   |
-| `{sortDisplayName}`    | Current sort method name       |
-| `{lore}`               | Original item lore             |
+| Placeholder | Value |
+|---|---|
+| `{ItemName}` | Item name |
+| `{OwnerName}` | Seller |
+| `{Price}` | Price |
+| `{ExpireTime}` | Expiration date |
+| `{RemainingTime}` | Time left |
+| `{Page}` / `{TotalPage}` | Current page and number of pages |
+| `{TotalSale}` | Number of active listings |
+| `{categoryDisplayName}` | Current category |
+| `{sortDisplayName}` | Current sorting |
+| `{lore}` | Original item lore |
 | `{StartPrice}` / `{CurrentBid}` / `{CurrentBidder}` | Bids only: start price, current bid and its bidder (`-` if none) |
 
-The name of an item renamed by a player is inserted with its `%` signs neutralised, so it can never
-be expanded as a PlaceholderAPI placeholder.
+The `%` signs in the name of a renamed item are neutralised, so it can never be expanded as a PlaceholderAPI placeholder.
 
-Any menu can open the bids browser with a block of `utility: bidGui` (shown only to players with
-`fauction.bid`).
+</details>
 
 ### Languages
 
-FAuction ships with four language files:
+Choose `en`, `fr`, `ru` or `zhcn` with the `lang` key, or add your own `lang_<code>.yml`. Texts you have not translated fall back to English.
 
-- `lang_en.yml` — English
-- `lang_fr.yml` — French
-- `lang_ru.yml` — Russian
-- `lang_zhcn.yml` — Simplified Chinese
-
-Set the active language in `config.yml` with the `lang` key. You can create additional translation files following the same naming pattern (`lang_<code>.yml`).
-
-Language files are versioned and updated automatically, like the other configuration files: new keys are
-added, obsolete ones are removed, and any text you have edited is kept. The `version` key at the top is
-managed by the plugin — leave it alone. The first time a file from an older version is updated, a
-`lang_<code>.yml.bak` copy is left next to it.
-
-A language the plugin does not ship is supported: none of your keys are removed, and the keys you have
-not translated fall back to the English texts.
-
----
+Language files update themselves: new keys are added, old ones removed, and your own texts are kept. Leave the `version` key alone, the plugin manages it. The first update of an older file leaves a `lang_<code>.yml.bak` copy next to it.
 
 ## Importing data from another plugin
 
-`/ah admin import` brings the data of another auction house plugin into FAuction: items on sale, items waiting to be collected, sales history and money owed to players. Every row is validated, written in transactional batches and recorded, so an import can be run again (after a crash, a cancellation or a fix) without duplicating anything; `--dry-run` shows what would be imported first.
+`/ah admin import` brings items on sale, items waiting to be collected, the sales history and money owed to players into FAuction. An import can be repeated after a crash or a fix without duplicating anything, and `--dry-run` shows first what would be imported.
 
-- **Requires MySQL, MariaDB or PostgreSQL**: the import is refused in SQLite mode.
-- Modules included: **Auction-House** (ElaineQheart) and **NexusAuctionHouse**. Other plugins can provide their own through the [Importer API](https://github.com/Florianpal1/FAuction/wiki/Importer-API).
-
-Step-by-step procedure, options and what each module imports: [wiki → Importing Data](https://github.com/Florianpal1/FAuction/wiki/Importing-Data).
-
----
+It works with **Auction-House** (ElaineQheart) and **NexusAuctionHouse**, and needs MySQL, MariaDB or PostgreSQL, not SQLite. The steps are in the [wiki](https://github.com/Florianpal1/FAuction/wiki/Importing-Data). Other plugins can add their own module with the [Importer API](https://github.com/Florianpal1/FAuction/wiki/Importer-API).
 
 ## Integrations
 
-### Vault
-
-When `currencyUse` is set to `VAULT`, FAuction uses the Vault economy API for all transactions. Any Vault-compatible economy plugin (EssentialsX Economy, CMI, etc.) will work.
-
-### PlaceholderAPI
-
-When [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/) is installed, the following placeholders become available:
-
-| Placeholder                   | Returns                                        |
-|-------------------------------|-------------------------------------------------|
-| `%fauction_auction_number%`   | Number of the player's active auction listings  |
-| `%fauction_expire_number%`    | Number of the player's expired items            |
-| `%fauction_historic_number%`  | Number of the player's transaction history entries |
-
-### LuckPerms
-
-Enable `limitations-use-meta-luckperms: true` in `config.yml` to control per-player limits through LuckPerms meta values instead of the static config-based approach: `maxAuctions` for the auctions, `maxBids` for the bids (for example `/lp group vip meta set maxBids 10`).
-
----
+| Plugin | What it adds |
+|---|---|
+| Vault | Any economy that supports Vault, such as EssentialsX Economy or CMI, with `currencyUse: VAULT` |
+| LuckPerms | Limits per rank with the meta values `maxAuctions` and `maxBids`, after setting `limitations-use-meta-luckperms: true`. Example: `/lp group vip meta set maxBids 10` |
+| PlaceholderAPI | `%fauction_auction_number%`, `%fauction_expire_number%` and `%fauction_historic_number%`: the player's active listings, expired items and history entries |
 
 ## Developer API
 
-FAuction exposes a static API instance and fires custom Bukkit events that other plugins can listen to.
-
-### Accessing the API
-
 ```java
 FAuction api = FAuction.getApi();
-```
 
-### Custom Events
-
-Listen to these events using the standard Bukkit event system:
-
-| Event                      | Fired when...                              | Key data                      |
-|----------------------------|--------------------------------------------|-------------------------------|
-| `AuctionAddEvent`          | A player lists a new item for sale         | Player, ItemStack, price      |
-| `AuctionBuyEvent`          | A player purchases an auction              | Player, auction details       |
-| `AuctionCancelEvent`       | A player cancels their own listing         | Player, auction details       |
-| `ExpireAddEvent`           | An auction expires and moves to the inbox  | Expired item details          |
-| `ExpireRemoveEvent`        | A player collects an expired item          | Expired item details          |
-| `CacheReloadEvent`         | The auction cache is refreshed             | Updated auction list          |
-| `CacheHistoricReloadEvent` | The history cache is refreshed             | Updated history list          |
-| `BidAddEvent`              | A player puts an item up for bidding       | Player, ItemStack, start price |
-| `BidPlaceEvent`            | A player places a bid                      | Player, bid, amount           |
-| `BidCancelEvent`           | A bid is cancelled by its seller or a moderator | Player, bid, reason      |
-| `BidWonEvent`              | A bid ends with a winner                   | Winner, bid                   |
-| `CacheBidReloadEvent`      | The bids cache is refreshed                | Bids by seller                |
-| `ImportStartEvent`         | An import is about to start (cancellable)  | Module id, types, dry run     |
-| `ImportFinishEvent`        | An import finished (usually async)         | `ImportReport`                |
-
-**Example listener:**
-
-```java
 @EventHandler
 public void onAuctionBuy(AuctionBuyEvent event) {
     Player buyer = event.getPlayer();
@@ -525,31 +382,47 @@ public void onAuctionBuy(AuctionBuyEvent event) {
 }
 ```
 
-### Maven Dependency
+<details>
+<summary>All events</summary>
 
-FAuction is published via GitHub Packages:
+| Event | Fired when | Data |
+|---|---|---|
+| `AuctionAddEvent` | A player lists a new item | Player, ItemStack, price |
+| `AuctionBuyEvent` | A player buys an auction | Player, auction |
+| `AuctionCancelEvent` | A player cancels their own listing | Player, auction |
+| `ExpireAddEvent` | An auction expires and moves to the inbox | Expired item |
+| `ExpireRemoveEvent` | A player collects an expired item | Expired item |
+| `CacheReloadEvent` | The auction cache is refreshed | Updated auctions |
+| `CacheHistoricReloadEvent` | The history cache is refreshed | Updated history |
+| `BidAddEvent` | A player puts an item up for bidding | Player, ItemStack, start price |
+| `BidPlaceEvent` | A player places a bid | Player, bid, amount |
+| `BidCancelEvent` | A bid is cancelled by its seller or a moderator | Player, bid, reason |
+| `BidWonEvent` | A bid ends with a winner | Winner, bid |
+| `CacheBidReloadEvent` | The bids cache is refreshed | Bids by seller |
+| `ImportStartEvent` | An import is about to start (cancellable) | Module id, types, dry run |
+| `ImportFinishEvent` | An import finished (usually async) | `ImportReport` |
+
+</details>
+
+FAuction is published on GitHub Packages:
 
 ```xml
 <repository>
     <id>github</id>
     <url>https://maven.pkg.github.com/florianpal1/fauction</url>
 </repository>
-```
 
-```xml
 <dependency>
     <groupId>fr.florianpal</groupId>
     <artifactId>fauction</artifactId>
-    <version>2.0.0</version>
+    <version>2.5.1</version>
     <scope>provided</scope>
 </dependency>
 ```
 
----
+## Building from source
 
-## Building from Source
-
-**Prerequisites:** Java 21+, Maven 3.8+
+With Java 21+ and Maven 3.8+:
 
 ```bash
 git clone https://github.com/Florianpal1/FAuction.git
@@ -557,22 +430,14 @@ cd FAuction
 mvn clean package
 ```
 
-The compiled JAR will be in `target/fauction-x.x.x.jar`.
+The JAR is then in `target/`. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to help, and security problems go through [SECURITY.md](SECURITY.md).
 
----
+<div align="center">
 
-## Support
+[![Servers and players over time](https://bstats.org/signatures/bukkit/FAuction.svg)](https://bstats.org/plugin/bukkit/FAuction/24018)
 
-- [Wiki](https://github.com/Florianpal1/FAuction/wiki) — detailed documentation and guides
-- [Discord](https://discord.com/invite/dEvR34ZzYQ) — community support
-- [GitHub Discussions](https://github.com/Florianpal1/FAuction/discussions) — questions and ideas
-- [SpigotMC](https://www.spigotmc.org/resources/fauction-auction-plugin-with-bungeecord-support.108552/) — plugin page
-- [Hangar](https://hangar.papermc.io/Florianpal/FAuction) — PaperMC distribution
-- [Modrinth](https://modrinth.com/plugin/fauction) — alternative download
-- [bStats](https://bstats.org/plugin/bukkit/FAuction/24018) — usage statistics
+<sub>
 
----
+[GNU GPL v3.0](LICENCE) | [Report a bug](https://github.com/Florianpal1/FAuction/issues) | [Discussions](https://github.com/Florianpal1/FAuction/discussions)
 
-## License
-
-FAuction is licensed under the [GNU General Public License v3.0](https://github.com/Florianpal1/FAuction/blob/master/LICENCE).
+</sub></div>
